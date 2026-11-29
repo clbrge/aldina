@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseMoney, parseQuantity, parsePercent, columnsFromSpec, lineRate, reconcile } from '../src/ledger/calc.js'
+import { parseMoney, formatMoney, parseQuantity, parsePercent, columnsFromSpec, lineRate, reconcile } from '../src/ledger/calc.js'
 
 const COLS = 'description qty unit-price amount'
 const row = (desc, qty, rate, amount) => [desc, qty, rate, amount]
@@ -174,4 +174,15 @@ test('reconcile — a wrong running balance fails precisely', () => {
 test('reconcile — no rows is not a ledger (empty pass)', () => {
   const r = reconcile({ cols: '', rows: [] })
   assert.equal(r.ok, true)
+})
+
+test('parseMoney — reads any locale by its own decimal separator', () => {
+  assert.equal(parseMoney('1.234,56 €', 'it-IT'), 123456)
+  assert.equal(parseMoney(formatMoney(123456, { locale: 'es-ES', currency: 'EUR' }), 'es-ES'), 123456)
+  assert.equal(parseMoney(formatMoney(123456, { locale: 'de-CH', currency: 'CHF' }), 'de-CH'), 123456)
+})
+
+test('parseMoney — a locale it cannot read is an error, never read as en-US', () => {
+  assert.throws(() => parseMoney('1.234,56', 'xx-XX'), /unknown locale 'xx-XX'/)
+  assert.throws(() => parseMoney('١٬٢٣٤٫٥٦', 'ar-SA'), /digits other than 0-9/)
 })

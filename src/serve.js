@@ -4,11 +4,12 @@
 import { createServer } from 'node:http'
 import { chmod, unlink } from 'node:fs/promises'
 import { existsSync, mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { delimiter, dirname } from 'node:path'
 import { frontMatter, toHtml, vocabularies } from 'choirmark'
 import { assign } from './assign/assign.js'
 import { modelToCmk } from './emit-cmk.js'
-import { run } from './run.js'
+import { formes, run } from './run.js'
+import { loadEditions } from './cli/editions.js'
 
 const INTERNAL = /^(chromium|gate):/
 
@@ -24,7 +25,8 @@ function settings () {
   return {
     maxSource: num('ALDINA_SERVE_MAX_SOURCE', 20000),
     concurrency: num('ALDINA_SERVE_CONCURRENCY', 2),
-    themes: (process.env.ALDINA_SERVE_THEMES || 'leipzig,ulm,siena,parma').split(',').filter(Boolean)
+    themes: (process.env.ALDINA_SERVE_THEMES || 'leipzig,ulm,siena,parma').split(',').filter(Boolean),
+    editions: loadEditions((process.env.ALDINA_EDITION_DIR || '').split(delimiter).filter(Boolean))
   }
 }
 
@@ -37,8 +39,8 @@ function readBody (request, limit) {
     request.on('data', chunk => {
       size += chunk.length
       if (size > limit) {
+        request.pause()
         reject(bad(`request body exceeds ${limit} bytes`, 413))
-        request.destroy()
         return
       }
       chunks.push(chunk)
@@ -77,7 +79,7 @@ function assignHandler (body, cfg) {
   const source = requireText(body.source, 'source', cfg)
   const klass = body.class || frontMatter(source).class
   if (!klass) throw bad('class is required — pass it, or declare it in the front matter')
-  if (!vocabularies[klass]) throw bad(`unknown class '${klass}' — one of: ${Object.keys(vocabularies).join(', ')}`)
+  if (!Object.hasOwn(vocabularies, klass)) throw bad(`unknown class '${klass}' — one of: ${Object.keys(vocabularies).join(', ')}`)
 
   const { model } = assign(source, klass)
   const blocks = model.map((b, i) => ({ i, role: b.role, by: b.by, confidence: b.conf, text: snippet(b) }))
@@ -99,20 +101,32 @@ function parseHandler (body, cfg) {
   }
   const klass = frontMatter(cmk).class
   if (!klass) return { ok: false, error: 'the document declares no class in its front matter' }
+  if (klass !== 'composed' && !Object.hasOwn(vocabularies, klass)) return { ok: false, error: `unknown class '${klass}' — one of: ${Object.keys(vocabularies).join(', ')}, composed` }
   return { ok: true, klass }
+}
+
+const formeOf = ({ klass, forme }) => ({ klass, paged: /<html[^>]*\bdata-paged\b/.test(forme), html: forme })
+
+function formeHandler (body, cfg) {
+  const cmk = requireText(body.cmk, 'cmk', cfg)
+  if (!cfg.themes.includes(body.theme)) throw bad(`theme must be one of: ${cfg.themes.join(', ')}`)
+
+  const { klass, parts } = formes(cmk, { theme: body.theme, editions: cfg.editions })
+  return { klass, theme: body.theme, formes: parts.map(formeOf) }
 }
 
 async function renderHandler (body, cfg) {
   const cmk = requireText(body.cmk, 'cmk', cfg)
   if (!cfg.themes.includes(body.theme)) throw bad(`theme must be one of: ${cfg.themes.join(', ')}`)
 
-  const { res, pdf, trace, klass } = await run(cmk, { theme: body.theme, from: 'cmk', emitPdf: true })
+  const { res, pdf, trace, klass, forme, segments } = await run(cmk, { theme: body.theme, editions: cfg.editions, from: 'cmk', emitPdf: true })
   return {
     admitted: res.passed,
     klass,
     theme: body.theme,
     findings: res.findings,
     trace,
+    formes: (segments || [{ klass, forme }]).map(formeOf),
     pdf: res.passed && pdf ? Buffer.from(pdf).toString('base64') : null
   }
 }
@@ -125,12 +139,12 @@ export function createRenderService ({ logger = console } = {}) {
     const { method, url } = request
 
     if (method === 'GET' && url === '/health') {
-      send(response, 200, { ok: true, themes: cfg.themes, inFlight })
+      send(response, 200, { ok: true, themes: cfg.themes, editions: Object.keys(cfg.editions), inFlight })
       return
     }
 
     const route = method === 'POST' ? url : null
-    if (route !== '/assign' && route !== '/parse' && route !== '/render') {
+    if (route !== '/assign' && route !== '/parse' && route !== '/forme' && route !== '/render') {
       send(response, 404, { error: 'not found' })
       return
     }
@@ -149,11 +163,17 @@ export function createRenderService ({ logger = console } = {}) {
         ? assignHandler(body, cfg)
         : route === '/parse'
           ? parseHandler(body, cfg)
-          : await renderHandler(body, cfg)
+          : route === '/forme'
+            ? formeHandler(body, cfg)
+            : await renderHandler(body, cfg)
       logger.info?.({ route, klass: result.klass, admitted: result.admitted, ms: Date.now() - started }, 'served')
       send(response, 200, result)
     } catch (e) {
-      if (e.status) {
+      if (e.status === 413) {
+        response.setHeader('connection', 'close')
+        response.once('finish', () => request.destroy())
+        send(response, 413, { error: e.message })
+      } else if (e.status) {
         send(response, e.status, { error: e.message })
       } else if (INTERNAL.test(e.message)) {
         logger.error?.({ err: e }, 'render failed')
@@ -180,13 +200,13 @@ export async function listen ({ socket, port, host = '127.0.0.1', logger = conso
       server.listen(socket, resolve)
     })
     await chmod(socket, 0o660)
-    logger.info?.({ socket, ...cfg }, 'aldina render service listening')
+    logger.info?.({ socket, ...cfg, editions: Object.keys(cfg.editions) }, 'aldina render service listening')
   } else {
     await new Promise((resolve, reject) => {
       server.once('error', reject)
       server.listen(port, host, resolve)
     })
-    logger.info?.({ host, port, ...cfg }, 'aldina render service listening')
+    logger.info?.({ host, port, ...cfg, editions: Object.keys(cfg.editions) }, 'aldina render service listening')
   }
 
   return server

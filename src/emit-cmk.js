@@ -2,18 +2,21 @@
 // Copyright (C) 2026 Christophe Le Bars
 // Serialize a resolved role model → a resolved ChoirMark (.cmk) string, the input the `choirmark`
 // package renders to the HTML pivot. This is the border: Aldina's inference produces the model;
-// ChoirMark owns model-text → pivot. A block with no role is structural content — emitted verbatim
-// as native markdown; only the HTML-less roles become `:::role` blocks.
+// ChoirMark owns model-text → pivot. A block with no role, and a directive the author wrote, are
+// emitted verbatim; only an inferred role becomes a `:::role` block.
 
-const CARRY = ['class-variant', 'type', 'format', 'window', 'lang', 'dir', 'title', 'authors', 'locale', 'currency', 'rate', 'edition', 'opening', 'url']
+import { stringify } from 'yaml'
+
+export function frontMatterBlock (klass, meta = {}) {
+  const { class: declared, ...rest } = meta
+  return `---\n${stringify({ class: klass, ...rest }, { lineWidth: 0 })}---`
+}
 
 export function modelToCmk (model, klass = 'letter', meta = {}) {
-  const fm = ['class: ' + klass]
-  for (const k of CARRY) if (meta[k] != null) fm.push(`${k}: ${meta[k]}`)
   const blocks = model.map(o => {
-    if (o.role === null) return o.raw
+    if (o.role === null || o.by === 'explicit') return o.raw
     const content = (Array.isArray(o.content) ? o.content : [o.content]).filter(x => x != null)
     return `:::${o.role}\n${content.join('\\\n')}\n:::`
   })
-  return `---\n${fm.join('\n')}\n---\n\n${blocks.join('\n\n')}\n`
+  return `${frontMatterBlock(klass, meta)}\n\n${blocks.join('\n\n')}\n`
 }

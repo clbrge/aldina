@@ -19,14 +19,19 @@ PDF from the same page. Set `CHROMIUM=/path/to/chromium` (required; there is no 
 `ALDINA_NO_SANDBOX=1` only for a container/root deployment that can't use the sandbox. A real layout
 engine is unavoidable here — Node can't measure rendered CSS alone.
 
-## Checks (v1)
+## Checks
 
 | check | what | scope |
 |-------|------|-------|
 | `fit` | every `[data-zone]`'s content stays within its box (no overflow) | universal — the central deck gate |
 | `contrast` | WCAG AA on text vs effective background (4.5, or 3.0 for large/bold) | universal |
 | `min-font` | rendered font-size ≥ floor (`data-min-font` on `<html>`, default 12px) | universal |
+| `glyphs` | every character has a glyph in the theme's fonts or the system's (no empty boxes) | universal |
 | `window-fit` | `[data-role=recipient-block]` ⊆ the `--win-*` zone | letter — fires only when `--win-*` is present |
+| `complete` | a paginated forme reaches its end (nothing too tall to paginate halted the flow) | paginated formes |
+| `reconcile` | ledger line items, subtotal and the edition's outputs agree with what is authored | ledger — fires only when a line-items table is present |
+| `reference` | no cross-reference or citation is left unresolved | universal |
+| `resource` | nothing was fetched from the network | universal |
 
 `window-fit` reads the window rect straight from the CSS custom properties, so the same validator
 stays class-agnostic — letter-specific checks light up only when their inputs exist.
@@ -41,11 +46,4 @@ stays class-agnostic — letter-specific checks light up only when their inputs 
   length 45–75ch), `keep-together` / `no-orphan` (multi-page; needs Paged.js to finish first).
 - **Refine:** `contrast` ignores element `opacity` (treats white@.8 as full white); add a
   placeholder/non-content exemption; consider a per-role min-font (fine-print floor < body floor).
-- **Multi-page formes** (Paged.js) need the runner to wait for pagination before measuring.
 - **Baseline/allowlist** for accepted findings (so a known fine-print exception doesn't re-reject).
-
-## Why both hand-made formes currently "reject"
-
-The gate immediately found real drift on formes that looked fine — `--brand-accent` is borderline
-for small text, and the 8pt footer contradicts `letter.yaml`'s `min-font: 9pt`. That's the point:
-findings → decisions. These feed the deferred cross-class token pass.

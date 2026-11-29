@@ -3,6 +3,64 @@
 All notable changes to Aldina are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](https://semver.org/).
 
+## [0.3.0] — A deterministic render service, and a resolve that keeps what the author wrote
+
+### Changed
+- **`aldina serve` makes no model calls.** `POST /render` now takes `{ cmk, theme }` — a resolved
+  document only — where it took `{ source, theme, from }` and resolved loose markdown with a model.
+  `ALDINA_SERVE_MODEL` is gone. A caller that sent loose markdown now resolves it first: `/assign`
+  for the deterministic half, its own model for the rest.
+- `aldina <source> --json` writes the document as well as the report. It reported a `dest` it had
+  never written.
+- An option `aldina <source>` does not know is an error. A mistyped flag's value was taken as the
+  destination.
+- Ledger money is read with the locale's own decimal separator, for any locale. An unknown locale,
+  or one that writes digits other than 0-9, is an error.
+- ChoirMark 0.3.0 (`^0.3.0`). Trailing whitespace inside a `::role[label]` is kept, and a role name
+  may hold non-ASCII letters, so `:::résumé` is read as a role and checked against the class
+  vocabulary where it was left as text.
+- mohdel 4.13.0 (`^4.13.0`), from 0.121.1. The resolver now refuses a model reply that did not
+  complete — cut by the output budget, or blocked — where it used whatever text had arrived.
+
+### Added
+- `POST /assign` with `{ source, class? }` — the roles Aldina assigns on its own: the `.cmk`, each
+  block's role and confidence, the indexes left to decide (`residual`) and the class vocabulary.
+- `POST /parse` with `{ cmk }` — whether a document is valid, and why not.
+- `POST /forme` with `{ cmk, theme }` — the composed HTML, not gated: `formes: [{ klass, paged, html }]`,
+  one per segment of a composed document. `POST /render` returns the same `formes`, the HTML the gate
+  judged, and a composed document's findings carry the `segment` index they belong to.
+- `formes()` (`src/run.js`) — compose without gating, the function behind `/forme`.
+- The gate's **glyphs** check: a character no font of the theme or the system holds — one that would
+  print as an empty box — is a rejection naming the characters. Japanese set in a Latin-only theme on
+  a machine without a CJK font was admitted as a page of boxes.
+- The service reads ledger editions from `ALDINA_EDITION_DIR`, as the CLI does, and `/health` lists
+  them. It had none, so a ledger naming an edition could not be rendered through it.
+- The `Dockerfile` installs `fonts-noto-cjk`, and builds on Node 26.
+- `aldina <source> --pdf -` writes the PDF to stdout, as the help said it did.
+
+### Fixed
+- Resolve wrote front matter back unquoted, so a value holding `: ` or ` #` (`title: "Q3: results"`)
+  gave a `.cmk` that no longer parsed. Every key of the source's front matter is now carried, where
+  only a fixed list was.
+- Resolve rewrote a directive the author had written whenever the document also held a loose block:
+  its attributes were dropped (`:::figure{#fig:a}` lost its id, so the reference to it no longer
+  resolved), the blank lines inside it became hard breaks, and a nested directive was flattened. It
+  is now kept as written.
+- Ledger money in a locale other than `en-US`, `en-GB`, `de-DE` and `fr-FR` was read as US format
+  without a word: `1.234,56 €` under `it-IT` was read as 1.23.
+- `--edition-dir <dir>` was read after the positional arguments, so the directory was taken as the
+  destination.
+- `--theme` skipped the config file, so a theme in the config's `themeDirs` was not found when named.
+- Every render left Chromium's profile directory in the temp folder: it was removed while Chromium
+  was still closing. A failed launch left one too. Chromium exiting at start is now reported at once
+  with what it printed, where it waited 30 seconds for "timed out".
+- `POST /render` returned a PDF no reader could open: the bytes were joined as decimal numbers with
+  commas where base64 was meant.
+- The service answered a body over the limit by dropping the connection; it now answers 413.
+- `/assign` and `/parse` accepted a class that is not a ChoirMark class.
+- `ulm` set a brief zone it does not name in a half-width cell, where a large stat overflowed; such a
+  zone now takes the full width.
+
 ## [0.2.1] — Fix pagedjs resolution when installed as a dependency
 
 ### Fixed

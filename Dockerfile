@@ -1,4 +1,4 @@
-FROM docker.io/library/node:25-trixie AS modules
+FROM docker.io/library/node:26-trixie AS modules
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -15,12 +15,12 @@ USER node
 
 RUN npm --omit=dev --no-audit ci --maxsockets 10
 
-FROM docker.io/library/node:25-trixie-slim
+FROM docker.io/library/node:26-trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get -qq update && apt-get -qq upgrade -y && \
-    apt-get -qq install -y --no-install-recommends chromium fonts-liberation && \
+    apt-get -qq install -y --no-install-recommends chromium fonts-liberation fonts-noto-cjk && \
     apt-get -qq clean && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/info/*
 
 RUN which chromium || (echo "chromium not found" && false)

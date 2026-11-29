@@ -48,7 +48,7 @@ function assignGeneric (src, tree) {
   for (const node of tree.children) {
     if (node.type === 'yaml') continue
     const raw = sliceOf(src, node)
-    if (node.type === 'containerDirective' || node.type === 'leafDirective') { model.push({ role: node.name, by: 'explicit', conf: 'high', content: directiveLines(src, node) }); continue }
+    if (node.type === 'containerDirective' || node.type === 'leafDirective') { model.push({ role: node.name, by: 'explicit', conf: 'high', content: directiveLines(src, node), raw }); continue }
     if (node.type === 'paragraph' || node.type === 'list') { model.push({ role: null, by: 'default', conf: 'low', raw }); continue }
     model.push({ role: null, by: 'structural', conf: 'high', raw })
   }
@@ -75,7 +75,7 @@ function assignLetter (src, tree) {
     const raw = sliceOf(src, node)
 
     if (node.type === 'containerDirective' || node.type === 'leafDirective') {
-      role(node.name, 'explicit', 'high', directiveLines(src, node))
+      role(node.name, 'explicit', 'high', directiveLines(src, node), { raw })
       if (node.name === 'salutation') phase = 'body'
       else if (node.name === 'closing' || node.name === 'signature-block') { phase = 'post'; if (node.name === 'signature-block') sigSeen = true }
       continue

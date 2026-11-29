@@ -18,6 +18,12 @@ function parseJson (output, what) {
   }
 }
 
+async function ask (m, prompt, what) {
+  const { status, warning, output } = await m.answer(prompt, { outputEffort: 'low' })
+  if (status !== 'completed') throw new Error(`resolver: ${what} — the model's reply is ${status} (${warning})`)
+  return String(output)
+}
+
 const snippet = b => (Array.isArray(b.content) ? b.content.join(' ') : (b.raw || '')).replace(/\s+/g, ' ').slice(0, 160)
 
 export async function makeResolver ({ model = 'openai/gpt-5.4-mini' } = {}) {
@@ -37,10 +43,10 @@ Decide by structural shape, not topic. A multi-section paper with figures and re
 
 ---
 ${src.slice(0, 4000)}`
-      const { output } = await m.answer(prompt, { outputEffort: 'low' })
-      const text = String(output).toLowerCase()
+      const output = await ask(m, prompt, 'inferClass')
+      const text = output.toLowerCase()
       const klass = CLASSES.find(c => new RegExp(`\\b${c}\\b`).test(text))
-      if (!klass) throw new Error(`resolver: class inference returned "${String(output).trim()}" — not one of ${CLASSES.join(', ')}`)
+      if (!klass) throw new Error(`resolver: class inference returned "${output.trim()}" — not one of ${CLASSES.join(', ')}`)
       return klass
     },
 
@@ -58,8 +64,8 @@ Rules:
 
 ---
 ${body}`
-      const { output } = await m.answer(prompt, { outputEffort: 'low' })
-      return String(output).replace(/^```[a-z]*\n?/i, '').replace(/\n?```\s*$/, '').trim()
+      const output = await ask(m, prompt, 'resolveDeck')
+      return output.replace(/^```[a-z]*\n?/i, '').replace(/\n?```\s*$/, '').trim()
     },
 
     async assignRoles (blocks, klass) {
@@ -70,8 +76,7 @@ Assign the correct role to every block. Allowed roles: ${vocab.join(', ')}. Use 
 Return ONLY a JSON array of strings, one role (or "native") per block, in order.
 
 ${listing}`
-      const { output } = await m.answer(prompt, { outputEffort: 'low' })
-      const roles = parseJson(output, 'assignRoles')
+      const roles = parseJson(await ask(m, prompt, 'assignRoles'), 'assignRoles')
       if (!Array.isArray(roles) || roles.length !== blocks.length) throw new Error(`resolver: assignRoles returned ${Array.isArray(roles) ? roles.length : 'non-array'}, expected ${blocks.length} roles`)
       const allowed = new Set([...vocab, 'native'])
       for (const r of roles) if (!allowed.has(r)) throw new Error(`resolver: assignRoles returned unknown role "${r}" for class ${klass}`)

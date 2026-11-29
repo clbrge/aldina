@@ -7,18 +7,23 @@
 
 import { evaluate, PLAIN_EDITION } from './edition.js'
 
-const LOCALES = {
-  'en-US': { group: ',', decimal: '.' },
-  'en-GB': { group: ',', decimal: '.' },
-  'de-DE': { group: '.', decimal: ',' },
-  'fr-FR': { group: ' ', decimal: ',' }
+const decimals = new Map()
+
+function decimalOf (locale) {
+  if (decimals.has(locale)) return decimals.get(locale)
+  if (!Intl.NumberFormat.supportedLocalesOf([locale]).length) throw new Error(`ledger: unknown locale '${locale}'`)
+  const format = new Intl.NumberFormat(locale)
+  if (format.resolvedOptions().numberingSystem !== 'latn') throw new Error(`ledger: locale '${locale}' writes digits other than 0-9, which the calc does not read`)
+  const decimal = format.formatToParts(1.1).find(part => part.type === 'decimal').value
+  decimals.set(locale, decimal)
+  return decimal
 }
 
 export function parseMoney (raw, locale = 'en-US') {
   if (raw == null) return null
   const s = String(raw).trim()
   if (!s) return null
-  const { decimal } = LOCALES[locale] || LOCALES['en-US']
+  const decimal = decimalOf(locale)
   const negative = /[−-]/.test(s) || /\(.*\d.*\)/.test(s)
   const cut = s.lastIndexOf(decimal)
   const intPart = (cut >= 0 ? s.slice(0, cut) : s).replace(/\D/g, '')

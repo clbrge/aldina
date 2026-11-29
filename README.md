@@ -12,10 +12,11 @@ Aldina takes a **resolved** ChoirMark document (roles assigned) and runs a fixed
 ChoirMark → compose (into a theme grammar) → gate (admit / reject) → project (PDF)
 ```
 
-Layout is deterministic wherever it can be, with bounded LLM checkpoints (role inference, deck
-routing, repair) reserved for the steps that genuinely need judgment. The **gate** is the heart of it:
-it admits only pages that pass hard checks — fit, contrast, hierarchy — so a page that doesn't measure
-up is rejected rather than shipped.
+Layout is deterministic. A model is used at one step only, before the pipeline: resolving loose
+markdown into a resolved document (class inference, deck slide-breaking, role assignment). The
+**gate** is the heart of it: it admits only pages that pass hard checks — fit, contrast, minimum font
+size, reconciled totals, resolved references — so a page that doesn't measure up is rejected rather
+than shipped.
 
 See `ARCHITECTURE.md` for how the engine is built and the
 [ChoirMark spec](https://choirmark.org) for the source format.
@@ -48,9 +49,19 @@ aldina serve --port 4010
 aldina serve --socket /run/aldina/render.sock
 ```
 
-`POST /render` with `{ source, theme, from }` returns the gate verdict, the findings, and the PDF
-when the page is admitted. A refused page returns the reasons and no PDF, because output that has not
-passed the gate is not output. `GET /health` reports the theme allowlist and current load.
+The service is deterministic and makes no model calls:
+
+- `POST /assign` with `{ source, class? }` returns a `.cmk` with the roles Aldina can assign on its
+  own, each block's role and confidence, the indexes still to be decided (`residual`) and the class
+  vocabulary — what a caller needs to finish the resolve with its own model.
+- `POST /parse` with `{ cmk }` says whether a document is valid, and why not.
+- `POST /forme` with `{ cmk, theme }` returns the composed HTML as `formes: [{ klass, paged, html }]`,
+  one per segment, without gating it — a fast draft view. A `paged` forme is laid out for print and
+  shows no page breaks on screen.
+- `POST /render` with `{ cmk, theme }` returns the gate verdict, the findings, the same `formes` the
+  gate judged, and the PDF when the page is admitted. A refused page returns the reasons and no PDF,
+  because output that has not passed the gate is not output.
+- `GET /health` reports the theme allowlist, the ledger editions loaded and current load.
 
 The `Dockerfile` in this repo builds a self-contained image (Node, Chromium, the themes) running
 exactly that.

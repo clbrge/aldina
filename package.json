@@ -70,11 +70,12 @@
     }
   },
   "dependencies": {
-    "choirmark": "^0.2.0",
+    "choirmark": "^0.3.0",
     "env-paths": "^4.0.0",
-    "mohdel": "^0.121.1",
+    "mohdel": "^4.13.0",
     "pagedjs": "^0.4.3",
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "yaml": "^2.9.0"
   },
   "devDependencies": {
     "release-it": "^20.2.1",

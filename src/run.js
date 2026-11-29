@@ -12,7 +12,7 @@
 import { PDFDocument, PDFArray, PDFHexString, PDFName, PDFString } from 'pdf-lib'
 import { toHtml, frontMatter, PIVOT_CONTRACT_VERSION } from 'choirmark'
 import { assign } from './assign/assign.js'
-import { modelToCmk } from './emit-cmk.js'
+import { frontMatterBlock, modelToCmk } from './emit-cmk.js'
 import { compose } from './compose.js'
 import { resolveReferences } from './xref.js'
 import { validate } from './harness/validate.js'
@@ -31,8 +31,6 @@ const resolveEdition = (id, editions) => {
 }
 
 export { frontMatter }
-
-const frontMatterBlock = meta => `---\n${Object.entries(meta).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---`
 
 function applyRoles (model, roles) {
   return model.map((b, i) => {
@@ -64,7 +62,7 @@ export async function resolveDoc (src, { resolver } = {}) {
     const body = src.replace(/^---\n[\s\S]*?\n---\n?/, '').trim()
     const resolvedBody = await resolver.resolveDeck(body)
     t('resolve-roles', 'LLM slide-breaking + deck roles')
-    return { cmk: `${frontMatterBlock(meta)}\n\n${resolvedBody}\n`, klass, residual: 0, trace }
+    return { cmk: `${frontMatterBlock(klass, meta)}\n\n${resolvedBody}\n`, klass, residual: 0, trace }
   }
   const { model } = assign(src, klass)
   const residual = model.filter(o => o.conf && o.conf !== 'high').length
@@ -83,6 +81,38 @@ export async function resolveDoc (src, { resolver } = {}) {
   return { cmk: modelToCmk(resolved, klass, meta), klass, residual, trace }
 }
 
+function part (pivot, klass, meta, { theme, themeDirs, editions, insecure }, editionId, rate) {
+  const edition = resolveEdition(editionId, editions)
+  const opening = parseMoney(meta.opening, meta.locale)
+  let pv = resolveReferences(pivot)
+  let derived = []
+  if (klass === 'ledger') { const d = deriveLedger(pv, { locale: meta.locale, currency: meta.currency, edition, rate, opening }); pv = d.pivot; derived = d.derived }
+  return { klass, editionId, edition, rate, opening, derived, forme: compose(pv, klass, theme, themeDirs, meta, insecure) }
+}
+
+const COMPOSE_VARIANT = { letter: 'continuation', folio: 'report', ledger: 'statement' }
+
+export function formes (cmk, { theme = null, themeDirs = [], editions = {}, insecure = false } = {}) {
+  const meta = frontMatter(cmk)
+  const klass = meta.class
+  if (!klass) throw new Error('resolved .cmk declares no class — a resolved document must carry `class:` in its front matter')
+  const options = { theme, themeDirs, editions, insecure }
+
+  const pv = toHtml(cmk)
+  if (klass !== 'composed') return { meta, klass, parts: [part(pv, klass, meta, options, meta.edition, parseRate(meta.rate))] }
+
+  const segs = splitSegments(pv)
+  if (!segs.length) throw new Error('composed document has no <section data-class> segments — nothing to compose')
+  const docRate = parseRate(meta.rate)
+  const parts = segs.map(s => {
+    const editionId = (s.attrs.match(/data-edition="([^"]*)"/) || [])[1]
+    const rate = parseRate((s.attrs.match(/data-rate="([^"]*)"/) || [])[1]) ?? docRate
+    const segMeta = { ...meta, class: s.klass, 'class-variant': COMPOSE_VARIANT[s.klass], ...(editionId ? { edition: editionId } : {}) }
+    return part(s.body.trim(), s.klass, segMeta, options, editionId, rate)
+  })
+  return { meta, klass, parts }
+}
+
 export async function run (src, { theme = null, themeDirs = [], from = 'cmk', resolver, editions = {}, emitPdf = true, insecure = false } = {}) {
   const trace = []
   const t = (stage, note) => trace.push({ stage, note })
@@ -90,20 +120,12 @@ export async function run (src, { theme = null, themeDirs = [], from = 'cmk', re
   let cmk = src
   if (from === 'md') { const r = await resolveDoc(src, { resolver }); cmk = r.cmk; trace.push(...r.trace) }
 
-  const meta = frontMatter(cmk)
-  const klass = meta.class
-  if (!klass) throw new Error('resolved .cmk declares no class — a resolved document must carry `class:` in its front matter')
+  const { meta, klass, parts } = formes(cmk, { theme, themeDirs, editions, insecure })
+  if (klass === 'composed') return runComposed(parts, meta, emitPdf, trace, t)
 
-  let pv = toHtml(cmk)
-  if (klass === 'composed') return runComposed(pv, meta, { theme, themeDirs, editions, emitPdf, insecure }, trace, t)
-  pv = resolveReferences(pv)
-  const edition = resolveEdition(meta.edition, editions); const rate = parseRate(meta.rate); const opening = parseMoney(meta.opening, meta.locale)
-  let derived = []
-  if (klass === 'ledger') { const d = deriveLedger(pv, { locale: meta.locale, currency: meta.currency, edition, rate, opening }); pv = d.pivot; derived = d.derived }
+  const [{ forme, edition, rate, opening, derived }] = parts
   t('parse', `${from === 'md' ? 'resolved (from .md)' : 'resolved .cmk'} · ${klass}${meta.format ? ` · ${meta.format}` : ''}`)
   if (derived.length) t('derive', `computed ${derived.join(' + ')}`)
-
-  const forme = compose(pv, klass, theme, themeDirs, meta, insecure)
   t('compose', `forme · ${meta.format || klass}${theme ? ` · theme=${theme}` : ''}`)
 
   const res = await validate(forme, { locale: meta.locale, edition, rate, opening, emitPdf })
@@ -114,8 +136,6 @@ export async function run (src, { theme = null, themeDirs = [], from = 'cmk', re
 
   return { forme, res, pdf, trace, meta, klass }
 }
-
-const COMPOSE_VARIANT = { letter: 'continuation', folio: 'report', ledger: 'statement' }
 
 // A segment body may itself hold nested `<section>` (a brief's zones, a deck's slides), so the split is
 // depth-aware: a `<section data-class>` at depth 0 opens a segment, its matching close ends it.
@@ -144,30 +164,19 @@ export function splitSegments (pv) {
   return segs
 }
 
-async function runComposed (pv, meta, { theme, themeDirs, editions = {}, emitPdf = true, insecure = false }, trace, t) {
-  const segs = splitSegments(pv)
-  if (!segs.length) throw new Error('composed document has no <section data-class> segments — nothing to compose')
-  t('parse', `composed · ${segs.length} segments`)
-  const docRate = parseRate(meta.rate); const opening = parseMoney(meta.opening, meta.locale)
+async function runComposed (parts, meta, emitPdf, trace, t) {
+  t('parse', `composed · ${parts.length} segments`)
   const segments = []
   let pageOffset = 0
-  for (const s of segs) {
-    const klass = s.klass
-    const edition = (s.attrs.match(/data-edition="([^"]*)"/) || [])[1]
-    const ed = resolveEdition(edition, editions)
-    const rate = parseRate((s.attrs.match(/data-rate="([^"]*)"/) || [])[1]) ?? docRate
-    const segMeta = { ...meta, class: klass, 'class-variant': COMPOSE_VARIANT[klass], ...(edition ? { edition } : {}) }
-    let content = resolveReferences(s.body.trim())
-    if (klass === 'ledger') content = deriveLedger(content, { locale: meta.locale, currency: meta.currency, edition: ed, rate, opening }).pivot
-    let forme = compose(content, klass, theme, themeDirs, segMeta, insecure)
-    if (emitPdf && pageOffset) forme = withPageStart(forme, pageOffset + 1)
+  for (const { klass, editionId: edition, edition: ed, rate, opening, forme: composedForme } of parts) {
+    const forme = emitPdf && pageOffset ? withPageStart(composedForme, pageOffset + 1) : composedForme
     const res = await validate(forme, { locale: meta.locale, edition: ed, rate, opening, emitPdf })
     let doc = null
     if (emitPdf && res.pdf) { doc = await PDFDocument.load(res.pdf, { updateMetadata: false }); pageOffset += doc.getPageCount() }
     segments.push({ klass, edition, forme, res, doc })
     t('segment', `${klass}${edition ? ` (${edition})` : ''} · ${res.passed ? 'PASS' : 'FAIL'}`)
   }
-  const findings = segments.flatMap((s, i) => s.res.findings.map(f => ({ ...f, detail: `seg ${i + 1} ${s.klass}: ${f.detail}` })))
+  const findings = segments.flatMap((s, i) => s.res.findings.map(f => ({ ...f, segment: i, detail: `seg ${i + 1} ${s.klass}: ${f.detail}` })))
   const res = { passed: segments.every(s => s.res.passed), findings }
   const pdf = emitPdf && res.passed ? await mergeSegments(segments, { title: meta.title, lang: meta.lang }) : null
   if (pdf) t('project', `pdf · ${segments.length} segments merged`)

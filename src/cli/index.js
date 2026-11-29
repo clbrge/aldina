@@ -13,7 +13,7 @@ const NOT_YET = new Set(['watch', 'transform'])
 const TOP_HELP = `aldina — make print-grade documents from ChoirMark + a theme
 
 Usage:
-  aldina <source.cmk> [dest]     make a document (the default; run \`aldina --help-make\`… see below)
+  aldina <source.cmk> [dest]     make a document (the default)
   aldina resolve <loose.md>      infer class + roles → resolved .cmk (LLM; --no-llm for deterministic)
   aldina themes                  list available themes
   aldina serve                   run the render service (HTTP in, gated PDF out)

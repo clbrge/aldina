@@ -72,3 +72,21 @@ test('an injected resolver supplies the class and overrides residual roles', asy
   assert.equal(klass, 'letter')
   assert.match(cmk, /:::recipient-block\nAcme Corp/)
 })
+
+test('resolveDoc writes front matter that parses again, whatever a value holds', async () => {
+  const src = '---\nclass: letter\ntitle: "Q3: results # final"\n---\n\nAcme Corp\n12 Main St\n\nDear Ann,\n\nHello.\n'
+  const { cmk } = await resolveDoc(src)
+  const { frontMatter } = await import('choirmark')
+  assert.deepEqual(frontMatter(cmk), { class: 'letter', title: 'Q3: results # final' })
+})
+
+test('resolveDoc keeps a directive the author wrote as written — attributes, blank lines and nesting', async () => {
+  const figure = ':::figure{#fig:a}\n![x](data:image/png;base64,AAAA)\n\nA caption\n:::'
+  const folio = await resolveDoc(`---\nclass: folio\n---\n\nSee [@fig:a].\n\n${figure}\n`)
+  assert.equal(folio.residual, 1)
+  assert.ok(folio.cmk.includes(figure))
+
+  const zone = '::::zone{name=main}\n# Title\n\n:::feature\nFast\n:::\n::::'
+  const brief = await resolveDoc(`---\nclass: brief\n---\n\n${zone}\n\nA loose line.\n`)
+  assert.ok(brief.cmk.includes(zone))
+})

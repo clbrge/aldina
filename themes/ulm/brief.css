@@ -13,6 +13,7 @@ body{ font-feature-settings: var(--feat); }
   grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-rows: auto 1fr auto auto;
   grid-template-areas: "head head" "capabilities spec" "metric metric" "pricing pricing"; }
 
+[data-zone]{ grid-column: 1 / -1; }
 [data-zone="head"]{ grid-area: head; border-block-end: 2pt solid var(--ink); padding-block-end: var(--space-block); }
 [data-zone="capabilities"]{ grid-area: capabilities; display: flex; flex-direction: column; gap: var(--space-block); }
 [data-zone="spec"]{ grid-area: spec; }

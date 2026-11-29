@@ -16,15 +16,17 @@ Options:
   --host <addr>     TCP bind address (default 127.0.0.1)
 
 Endpoints (all deterministic — the service makes no model calls):
-  GET  /health      { ok, themes, inFlight }
+  GET  /health      { ok, themes, editions, inFlight }
   POST /assign      { source, class? } -> { klass, cmk, blocks, residual, vocabulary }
   POST /parse       { cmk }            -> { ok, klass } or { ok: false, error }
-  POST /render      { cmk, theme }     -> { admitted, klass, findings, trace, pdf }
+  POST /forme       { cmk, theme }     -> { klass, theme, formes } — the HTML, not gated
+  POST /render      { cmk, theme }     -> { admitted, klass, findings, trace, formes, pdf }
 
 Environment:
   ALDINA_SERVE_THEMES        comma-separated allowlist (default leipzig,ulm,siena,parma)
   ALDINA_SERVE_CONCURRENCY   simultaneous renders before 503 (default 2)
   ALDINA_SERVE_MAX_SOURCE    max source characters (default 20000)
+  ALDINA_EDITION_DIR         ledger edition dirs (*.json), as for the CLI
   CHROMIUM                   path to the chromium binary
   ALDINA_NO_SANDBOX=1        drop the chromium sandbox (containers without the caps)`
 

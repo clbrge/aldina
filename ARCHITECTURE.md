@@ -15,6 +15,8 @@ that renders is correct for its theme, never shipped-and-broken.
 The output flow is reached three ways, all calling the same `run()`: the CLI, an import of
 `src/run.js`, and `aldina serve` (`src/serve.js`), which puts it behind HTTP on a port or a unix
 socket. One code path, so a hosted renderer and the CLI cannot disagree about what the gate admits.
+The service runs no model: it renders a resolved `.cmk` (`/render`), checks one (`/parse`), and offers
+the deterministic half of resolve (`/assign`), leaving the model step to its caller.
 
 ## The output pipeline
 
@@ -73,7 +75,8 @@ engine rules:
 - **The theme persists and must span the class set used** — completeness is a gradient.
 - **The promise is per-page correctness; the sequence's aesthetics are the author's.**
 
-Page numbering is per-segment.
+Page numbering runs on across segments: each segment's first page continues from the last page of the
+one before it.
 
 ## The admission gate
 
@@ -84,11 +87,14 @@ non-determinism stays out of the correctness path.
 
 Checks:
 
-- **fit** — content stays within its page/zone box (no overflow or clipping).
-- **bounds** — no element renders entirely outside its page box (off-page absolute/fixed).
+- **fit** — content stays within its page/zone box (no overflow or clipping), and no element renders
+  entirely outside its page box (off-page absolute/fixed).
+- **complete** — a paginated forme reaches its end: nothing too tall to paginate halted the flow.
 - **contrast** — WCAG AA on text vs its effective background, with the text colour **alpha-composited**
   over that background (transparency is not ignored).
 - **min-font** — rendered font size ≥ the per-class floor (`data-min-font`).
+- **glyphs** — every character has a glyph in the theme's fonts or the system's; a character that would
+  print as an empty box is a rejection.
 - **window-fit** — recipient ink within the `--win-*` envelope zone (letter).
 - **reconcile** — the ledger calc graph evaluates and every authored total matches.
 - **reference** — every cross-reference / citation resolves; an unresolved `?` is a rejection.

@@ -104,6 +104,28 @@ function measure (paged) {
   add('min-font', mF.length ? 'fail' : 'pass', mF.length ? mF.length + '/' + mN + ' below ' + minFont + 'px: ' + mF.join(', ') : mN + ' OK')
   add('contrast', cF.length ? 'fail' : 'pass', cF.length ? cF.length + '/' + cN + ' below floor: ' + cF.join(', ') : cN + ' OK')
 
+  // A character no font in the stack holds is drawn as that stack's missing-glyph box, so it is
+  // found by drawing it beside a code point no font assigns and comparing the pixels.
+  const canvas = document.createElement('canvas'); canvas.width = 40; canvas.height = 40
+  const pen = canvas.getContext('2d', { willReadFrequently: true })
+  const drawn = (font, ch) => { pen.clearRect(0, 0, 40, 40); pen.font = font; pen.textBaseline = 'middle'; pen.fillText(ch, 6, 20); return pen.getImageData(0, 0, 40, 40).data }
+  const same = (a, b) => { for (let i = 3; i < a.length; i += 4) if (a[i] !== b[i]) return false; return true }
+  const boxes = new Map(); const judged = new Map(); const unset = new Set()
+  const texts = document.createTreeWalker(document.body, 4)
+  for (let n = texts.nextNode(); n; n = texts.nextNode()) {
+    const el = n.parentElement
+    if (!el || el.id === 'doc-end' || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) || !el.getClientRects().length) continue
+    const cs = getComputedStyle(el); const font = cs.fontStyle + ' ' + cs.fontWeight + ' 24px ' + cs.fontFamily
+    if (!boxes.has(font)) boxes.set(font, drawn(font, '\u{10FFFD}'))
+    for (const ch of n.textContent) {
+      if (/[\s\p{Cc}\p{Cf}\p{M}]/u.test(ch)) continue
+      const key = font + ch
+      if (!judged.has(key)) judged.set(key, same(drawn(font, ch), boxes.get(font)))
+      if (judged.get(key)) unset.add(ch)
+    }
+  }
+  add('glyphs', unset.size ? 'fail' : 'pass', unset.size ? unset.size + ' character(s) no font of the theme or the system holds: ' + [...unset].slice(0, 24).join('') : judged.size + ' OK')
+
   const root = getComputedStyle(document.documentElement); const wx = root.getPropertyValue('--win-x')
   const rec = document.querySelector('[data-role="recipient-block"]')
   if (wx && rec) {
@@ -213,7 +235,7 @@ export async function validate (formeHtml, { locale = 'en-US', edition = null, r
     if (emitPdf) { const { data } = await cx.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true }); pdf = Buffer.from(data, 'base64') }
     return finalize(res, ledger, formeHtml, { locale, edition, rate, opening }, pdf)
   } finally {
-    cx.close()
+    await cx.close()
   }
 }
 

@@ -7,6 +7,7 @@ import { basename, dirname, join, extname, delimiter } from 'node:path'
 import { run, frontMatter } from '../run.js'
 import { flag, flagVal, flagVals, parseJsonFlag, readStdin } from './args.js'
 import { loadEditions } from './editions.js'
+import { loadConfig, resolveTheme, resolveThemeDirs } from './config.js'
 
 const err = s => process.stderr.write(s + '\n')
 
@@ -24,7 +25,7 @@ const HELP = `aldina make — resolved ChoirMark → projected document (the ver
 Usage:
   aldina <source.cmk> [dest]              make; PDF next to the source by default
   aldina <source.cmk> --html [dest]       emit the forme HTML instead of a PDF
-  cat doc.cmk | aldina --from cmk          read from stdin → stdout
+  cat doc.cmk | aldina > doc.pdf          read from stdin, write to stdout
 
 Options:
   --theme <name[@edition]>   theme (else config default per class, else oxford)
@@ -55,9 +56,11 @@ export async function runMake (args) {
   const llmModel = flagVal(args, '--model') || 'openai/gpt-5.4-mini'
   const pdf = optValFlag(args, '--pdf')
   const html = optValFlag(args, '--html')
-  const positionals = args.filter(a => a === '-' || !a.startsWith('-'))
-  const source = positionals[0]
-  let dest = positionals[1] || null
+  const editionDirs = [...flagVals(args, '--edition-dir'), ...(process.env.ALDINA_EDITION_DIR || '').split(delimiter).filter(Boolean)]
+  const unknown = args.find(a => a !== '-' && a.startsWith('-'))
+  if (unknown) throw new Error(`unknown option '${unknown}' — run \`aldina <source.cmk> -h\` for the options`)
+  const source = args[0]
+  let dest = args[1] || null
 
   const stdin = !source || source === '-'
   const src = stdin ? await readStdin() : readFileSync(source, 'utf8')
@@ -72,17 +75,14 @@ export async function runMake (args) {
   }
   if (dest && extname(dest) === '.html') format = 'html'
   if (dest && extname(dest) === '.pdf') format = 'pdf'
+  if (!dest) dest = stdin ? '-' : join(dirname(source), basename(source, extname(source)) + '.' + format)
+  if (json && dest === '-') throw new Error('--json reports on stdout, so the document needs a file destination')
 
   const docMeta = frontMatter(src)
   const klass = docMeta.class
-  let theme = cliTheme
-  let themeDirs = [...cliDirs, ...(process.env.ALDINA_THEME_DIR || '').split(delimiter).filter(Boolean)]
-  if (!theme) {
-    const cfg = await import('./config.js')
-    const config = cfg.loadConfig()
-    theme = cfg.resolveTheme(undefined, klass, config)
-    themeDirs = cfg.resolveThemeDirs(cliDirs, config)
-  }
+  const config = loadConfig()
+  const theme = resolveTheme(cliTheme, klass, config)
+  const themeDirs = resolveThemeDirs(cliDirs, config)
 
   if (klass && klass !== 'composed') {
     const { discoverThemes, BUILTIN } = await import('./themes.js')
@@ -94,7 +94,6 @@ export async function runMake (args) {
     }
   }
 
-  const editionDirs = [...flagVals(args, '--edition-dir'), ...(process.env.ALDINA_EDITION_DIR || '').split(delimiter).filter(Boolean)]
   const editions = loadEditions(editionDirs)
 
   let resolver
@@ -106,11 +105,7 @@ export async function runMake (args) {
   const { forme, segments, res, pdf: pdfBytes, trace } = await run(src, { theme, themeDirs, from, resolver, editions, emitPdf: format === 'pdf', insecure })
   for (const { stage, note } of trace) err(`    ${stage.padEnd(14)} ${note}`)
 
-  if (!dest) dest = stdin ? '-' : join(dirname(source), basename(source, extname(source)) + '.' + format)
-
-  if (json) {
-    process.stdout.write(JSON.stringify({ passed: res.passed, dest: res.passed ? dest : null, findings: res.findings, trace }, null, 2) + '\n')
-  } else if (res.passed) {
+  if (res.passed) {
     if (segments) {
       if (dest === '-') throw new Error('a composed document needs a file destination (it is multi-segment)')
       if (format === 'html') {
@@ -121,8 +116,7 @@ export async function runMake (args) {
         err(`    pdf            ${dest} (${segments.length} segments merged)`)
       }
     } else if (dest === '-') {
-      if (format === 'html') process.stdout.write(forme)
-      else throw new Error('cannot stream PDF to stdout yet — give a file destination')
+      process.stdout.write(format === 'html' ? forme : Buffer.from(pdfBytes))
     } else if (format === 'html') {
       writeFileSync(dest, forme)
       err(`    ${format.padEnd(14)} ${dest}`)
@@ -131,6 +125,8 @@ export async function runMake (args) {
       err(`    ${format.padEnd(14)} ${dest}`)
     }
   }
+
+  if (json) process.stdout.write(JSON.stringify({ passed: res.passed, dest: res.passed ? dest : null, findings: res.findings, trace }, null, 2) + '\n')
 
   err(`  → ${res.passed ? 'ADMITTED' : 'REJECTED'}`)
   return res.passed ? 0 : 1

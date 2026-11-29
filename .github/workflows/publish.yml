@@ -35,8 +35,8 @@ jobs:
       # trusted-publisher config on npmjs.com. Provenance attestation
       # is generated automatically under trusted publishing.
       #
-      # aldina is a pure-JS package with no runtime dependencies and
-      # nothing to build, so there is no `npm ci`/build step here —
+      # aldina is a pure-JS package with nothing to build, so there is
+      # no `npm ci`/build step here —
       # `npm publish` packs the `files` listed in package.json directly.
       - name: Publish aldina package
         run: npm publish --provenance
