@@ -15,15 +15,16 @@ Options:
   --port <n>        TCP port (default 4010)
   --host <addr>     TCP bind address (default 127.0.0.1)
 
-Endpoints:
+Endpoints (all deterministic — the service makes no model calls):
   GET  /health      { ok, themes, inFlight }
-  POST /render      { source, theme, from } -> { admitted, klass, findings, trace, pdf }
+  POST /assign      { source, class? } -> { klass, cmk, blocks, residual, vocabulary }
+  POST /parse       { cmk }            -> { ok, klass } or { ok: false, error }
+  POST /render      { cmk, theme }     -> { admitted, klass, findings, trace, pdf }
 
 Environment:
   ALDINA_SERVE_THEMES        comma-separated allowlist (default leipzig,ulm,siena,parma)
   ALDINA_SERVE_CONCURRENCY   simultaneous renders before 503 (default 2)
   ALDINA_SERVE_MAX_SOURCE    max source characters (default 20000)
-  ALDINA_SERVE_MODEL         resolver model (default openai/gpt-5.4-mini)
   CHROMIUM                   path to the chromium binary
   ALDINA_NO_SANDBOX=1        drop the chromium sandbox (containers without the caps)`
 

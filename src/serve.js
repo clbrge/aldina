@@ -5,8 +5,10 @@ import { createServer } from 'node:http'
 import { chmod, unlink } from 'node:fs/promises'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { frontMatter, toHtml, vocabularies } from 'choirmark'
+import { assign } from './assign/assign.js'
+import { modelToCmk } from './emit-cmk.js'
 import { run } from './run.js'
-import { makeResolver } from './cli/resolver.js'
 
 const INTERNAL = /^(chromium|gate):/
 
@@ -22,10 +24,11 @@ function settings () {
   return {
     maxSource: num('ALDINA_SERVE_MAX_SOURCE', 20000),
     concurrency: num('ALDINA_SERVE_CONCURRENCY', 2),
-    themes: (process.env.ALDINA_SERVE_THEMES || 'leipzig,ulm,siena,parma').split(',').filter(Boolean),
-    model: process.env.ALDINA_SERVE_MODEL || 'openai/gpt-5.4-mini'
+    themes: (process.env.ALDINA_SERVE_THEMES || 'leipzig,ulm,siena,parma').split(',').filter(Boolean)
   }
 }
+
+const bad = (message, status = 400) => Object.assign(new Error(message), { status })
 
 function readBody (request, limit) {
   return new Promise((resolve, reject) => {
@@ -34,7 +37,7 @@ function readBody (request, limit) {
     request.on('data', chunk => {
       size += chunk.length
       if (size > limit) {
-        reject(Object.assign(new Error(`request body exceeds ${limit} bytes`), { status: 413 }))
+        reject(bad(`request body exceeds ${limit} bytes`, 413))
         request.destroy()
         return
       }
@@ -54,51 +57,69 @@ function send (response, status, payload) {
   response.end(body)
 }
 
-function parseRequest (raw, cfg) {
-  let parsed
+function parseJson (raw) {
   try {
-    parsed = JSON.parse(raw)
+    return JSON.parse(raw) || {}
   } catch (e) {
-    throw Object.assign(new Error(`body is not JSON — ${e.message}`), { status: 400 })
+    throw bad(`body is not JSON — ${e.message}`)
   }
-  const { source, theme, from = 'md' } = parsed || {}
-  if (typeof source !== 'string' || !source.trim()) {
-    throw Object.assign(new Error('source is required'), { status: 400 })
+}
+
+function requireText (value, field, cfg) {
+  if (typeof value !== 'string' || !value.trim()) throw bad(`${field} is required`)
+  if (value.length > cfg.maxSource) throw bad(`${field} exceeds ${cfg.maxSource} characters`, 413)
+  return value
+}
+
+const snippet = b => (Array.isArray(b.content) ? b.content.join(' ') : (b.raw || '')).replace(/\s+/g, ' ').slice(0, 160)
+
+function assignHandler (body, cfg) {
+  const source = requireText(body.source, 'source', cfg)
+  const klass = body.class || frontMatter(source).class
+  if (!klass) throw bad('class is required — pass it, or declare it in the front matter')
+  if (!vocabularies[klass]) throw bad(`unknown class '${klass}' — one of: ${Object.keys(vocabularies).join(', ')}`)
+
+  const { model } = assign(source, klass)
+  const blocks = model.map((b, i) => ({ i, role: b.role, by: b.by, confidence: b.conf, text: snippet(b) }))
+  return {
+    klass,
+    cmk: modelToCmk(model, klass, { ...frontMatter(source), class: klass }),
+    blocks,
+    residual: blocks.filter(b => b.confidence !== 'high').map(b => b.i),
+    vocabulary: [...vocabularies[klass]]
   }
-  if (source.length > cfg.maxSource) {
-    throw Object.assign(new Error(`source exceeds ${cfg.maxSource} characters`), { status: 413 })
+}
+
+function parseHandler (body, cfg) {
+  const cmk = requireText(body.cmk, 'cmk', cfg)
+  try {
+    toHtml(cmk)
+  } catch (e) {
+    return { ok: false, error: e.message }
   }
-  if (from !== 'md' && from !== 'cmk') {
-    throw Object.assign(new Error("from must be 'md' or 'cmk'"), { status: 400 })
+  const klass = frontMatter(cmk).class
+  if (!klass) return { ok: false, error: 'the document declares no class in its front matter' }
+  return { ok: true, klass }
+}
+
+async function renderHandler (body, cfg) {
+  const cmk = requireText(body.cmk, 'cmk', cfg)
+  if (!cfg.themes.includes(body.theme)) throw bad(`theme must be one of: ${cfg.themes.join(', ')}`)
+
+  const { res, pdf, trace, klass } = await run(cmk, { theme: body.theme, from: 'cmk', emitPdf: true })
+  return {
+    admitted: res.passed,
+    klass,
+    theme: body.theme,
+    findings: res.findings,
+    trace,
+    pdf: res.passed && pdf ? Buffer.from(pdf).toString('base64') : null
   }
-  if (!cfg.themes.includes(theme)) {
-    throw Object.assign(new Error(`theme must be one of: ${cfg.themes.join(', ')}`), { status: 400 })
-  }
-  return { source, theme, from }
 }
 
 export function createRenderService ({ logger = console } = {}) {
   const cfg = settings()
   let inFlight = 0
-  let resolver = null
-
-  const render = async ({ source, theme, from }) => {
-    if (from === 'md' && !resolver) resolver = await makeResolver({ model: cfg.model })
-    const { res, pdf, trace, klass } = await run(source, {
-      theme,
-      from,
-      resolver: from === 'md' ? resolver : undefined,
-      emitPdf: true
-    })
-    return {
-      admitted: res.passed,
-      klass,
-      theme,
-      findings: res.findings,
-      trace,
-      pdf: res.passed && pdf ? pdf.toString('base64') : null
-    }
-  }
 
   const server = createServer(async (request, response) => {
     const { method, url } = request
@@ -108,29 +129,28 @@ export function createRenderService ({ logger = console } = {}) {
       return
     }
 
-    if (method !== 'POST' || url !== '/render') {
+    const route = method === 'POST' ? url : null
+    if (route !== '/assign' && route !== '/parse' && route !== '/render') {
       send(response, 404, { error: 'not found' })
       return
     }
 
-    if (inFlight >= cfg.concurrency) {
+    if (route === '/render' && inFlight >= cfg.concurrency) {
       response.setHeader('retry-after', '5')
       send(response, 503, { error: 'the renderer is busy, try again in a moment' })
       return
     }
 
-    inFlight += 1
+    if (route === '/render') inFlight += 1
     const started = Date.now()
     try {
-      const req = parseRequest(await readBody(request, cfg.maxSource * 2), cfg)
-      const result = await render(req)
-      logger.info?.({
-        theme: req.theme,
-        from: req.from,
-        klass: result.klass,
-        admitted: result.admitted,
-        ms: Date.now() - started
-      }, 'render')
+      const body = parseJson(await readBody(request, cfg.maxSource * 2))
+      const result = route === '/assign'
+        ? assignHandler(body, cfg)
+        : route === '/parse'
+          ? parseHandler(body, cfg)
+          : await renderHandler(body, cfg)
+      logger.info?.({ route, klass: result.klass, admitted: result.admitted, ms: Date.now() - started }, 'served')
       send(response, 200, result)
     } catch (e) {
       if (e.status) {
@@ -142,7 +162,7 @@ export function createRenderService ({ logger = console } = {}) {
         send(response, 422, { error: e.message })
       }
     } finally {
-      inFlight -= 1
+      if (route === '/render') inFlight -= 1
     }
   })
 
