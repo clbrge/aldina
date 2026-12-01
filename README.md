@@ -63,6 +63,19 @@ The service is deterministic and makes no model calls:
   because output that has not passed the gate is not output.
 - `GET /health` reports the theme allowlist, the ledger editions loaded and current load.
 
+`theme` in `/forme` and `/render` is given in one of two forms:
+
+- **a name**, `"theme": "ulm"`: one of the names in `ALDINA_SERVE_THEMES`, found in the directories
+  of `ALDINA_THEME_DIR`, then among the built-in themes.
+- **the theme itself**, `"theme": { "files": { "theme.yaml": "…", "tokens.css": "…", "letter.css": "…" } }`:
+  the files a theme directory holds, as text, keyed by file name. It is read by the same rules as a
+  directory, so a theme renders the same either way. Its name need not be on the allowlist, and the
+  answer's `theme` is the `name` in its `theme.yaml`. Only `theme.yaml` and `*.css` are taken, with
+  no path in a name, and a manifest that lists `assets` is refused: put images in the CSS as `data:`
+  URIs. Its size counts toward the request's limit, twice `ALDINA_SERVE_MAX_SOURCE` in bytes.
+
+A theme whose `theme.yaml` lists `classes` is refused for a document of another class.
+
 The `Dockerfile` in this repo builds a self-contained image (Node, Chromium, the themes) running
 exactly that.
 

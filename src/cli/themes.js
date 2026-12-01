@@ -6,21 +6,15 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { flag, flagVals, parseJsonFlag } from './args.js'
+import { parseManifest } from '../theme.js'
 
 export const BUILTIN = fileURLToPath(new URL('../../themes/', import.meta.url))
 
 function readManifest (dir) {
   const f = join(dir, 'theme.yaml')
   if (!existsSync(f)) return null
-  const text = readFileSync(f, 'utf8')
-  const get = re => (text.match(re) || [])[1]?.trim()
-  const cr = get(/^classes:\s*\[([^\]]*)\]/m)
-  return {
-    name: get(/^name:\s*(.+)$/m) || basename(dir),
-    description: get(/^description:\s*(.+)$/m) || '',
-    classes: cr ? cr.split(',').map(s => s.trim()).filter(Boolean) : [],
-    dir
-  }
+  const { name, description, classes } = parseManifest(readFileSync(f, 'utf8'), f)
+  return { name: name || basename(dir), description, classes, dir }
 }
 
 export function discoverThemes (dirs) {

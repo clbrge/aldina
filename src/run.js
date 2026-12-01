@@ -13,7 +13,7 @@ import { PDFDocument, PDFArray, PDFHexString, PDFName, PDFString } from 'pdf-lib
 import { toHtml, frontMatter, PIVOT_CONTRACT_VERSION } from 'choirmark'
 import { assign } from './assign/assign.js'
 import { frontMatterBlock, modelToCmk } from './emit-cmk.js'
-import { compose } from './compose.js'
+import { compose, themeLabel } from './compose.js'
 import { resolveReferences } from './xref.js'
 import { validate } from './harness/validate.js'
 import { deriveLedger } from './ledger/derive.js'
@@ -126,7 +126,7 @@ export async function run (src, { theme = null, themeDirs = [], from = 'cmk', re
   const [{ forme, edition, rate, opening, derived }] = parts
   t('parse', `${from === 'md' ? 'resolved (from .md)' : 'resolved .cmk'} · ${klass}${meta.format ? ` · ${meta.format}` : ''}`)
   if (derived.length) t('derive', `computed ${derived.join(' + ')}`)
-  t('compose', `forme · ${meta.format || klass}${theme ? ` · theme=${theme}` : ''}`)
+  t('compose', `forme · ${meta.format || klass}${theme ? ` · theme=${themeLabel(theme)}` : ''}`)
 
   const res = await validate(forme, { locale: meta.locale, edition, rate, opening, emitPdf })
   t('gate', res.passed ? 'PASS' : `FAIL (${res.findings.filter(f => f.status === 'fail').length})`)

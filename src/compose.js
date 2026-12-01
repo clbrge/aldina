@@ -25,15 +25,24 @@ function themeDirPath (theme, themeDirs) {
   return found
 }
 export const cssBreaksOut = css => /<\/style/i.test(css)
+export const themeLabel = theme => typeof theme === 'string' ? theme : theme.name
+
+function themeSource (theme, themeDirs) {
+  if (typeof theme !== 'string') {
+    return { name: theme.name, where: 'the theme sent', read: f => Object.hasOwn(theme.files, f) ? theme.files[f] : null }
+  }
+  const dir = themeDirPath(theme, themeDirs)
+  return { name: theme.split('@')[0], where: dir, read: f => existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null }
+}
 
 const themeCss = (theme, files, themeDirs, insecure = false) => {
-  const dir = themeDirPath(theme, themeDirs)
+  const { name, where, read } = themeSource(theme, themeDirs)
   const css = files.map(f => {
-    const p = join(dir, f)
-    if (!existsSync(p)) throw new Error(`compose: theme '${theme.split('@')[0]}' has no '${f}' — it does not cover this class/variant (looked in ${dir})`)
-    return readFileSync(p, 'utf8')
+    const text = read(f)
+    if (text === null) throw new Error(`compose: theme '${name}' has no '${f}' — it does not cover this class/variant (looked in ${where})`)
+    return text
   }).join('\n')
-  if (!insecure && cssBreaksOut(css)) throw new Error(`compose: theme '${theme.split('@')[0]}' CSS contains '</style>' — it would break out of the style block and inject markup into the forme the gate measures. Refused; pass --insecure to override with your own theme at your own risk.`)
+  if (!insecure && cssBreaksOut(css)) throw new Error(`compose: theme '${name}' CSS contains '</style>' — it would break out of the style block and inject markup into the forme the gate measures. Refused; pass --insecure to override with your own theme at your own risk.`)
   return css
 }
 
@@ -49,7 +58,7 @@ function composeDeck (pivot, theme, themeDirs, meta, insecure) {
   const css = themeCss(theme, ['tokens.css', 'deck.css'], themeDirs, insecure)
   return `<!doctype html>
 ${htmlOpen(meta, 16)}
-<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina deck — ' + esc(theme))}</title>
+<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina deck — ' + esc(themeLabel(theme)))}</title>
 <style>
 ${css}</style></head>
 <body>
@@ -67,7 +76,7 @@ function composeFolio (pivot, theme, themeDirs, meta, insecure) {
   const css = themeCss(theme, ['tokens.css', 'folio.css', report ? 'folio-report.css' : 'folio-article.css'], themeDirs, insecure)
   return `<!doctype html>
 ${htmlOpen(meta, 12, report)}
-<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina folio — ' + esc(theme))}</title>
+<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina folio — ' + esc(themeLabel(theme)))}</title>
 <style>
 ${css}</style></head>
 <body>
@@ -86,7 +95,7 @@ function composeLedger (pivot, theme, themeDirs, meta, insecure) {
   const css = themeCss(theme, paged ? ['tokens.css', 'ledger-statement.css'] : ['tokens.css', 'ledger.css'], themeDirs, insecure)
   return `<!doctype html>
 ${htmlOpen(meta, 12, paged)}
-<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina ledger — ' + esc(theme))}</title>
+<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina ledger — ' + esc(themeLabel(theme)))}</title>
 <style>
 ${css}</style></head>
 <body>
@@ -103,7 +112,7 @@ function composeLetterPaged (pivot, theme, themeDirs, meta, insecure) {
   const css = themeCss(theme, ['tokens.css', 'letter-continuation.css'], themeDirs, insecure)
   return `<!doctype html>
 ${htmlOpen(meta, 12, true)}
-<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina letter — ' + esc(theme))}</title>
+<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina letter — ' + esc(themeLabel(theme)))}</title>
 <style>
 ${css}</style></head>
 <body>
@@ -126,7 +135,7 @@ export function compose (pivot, klass = 'letter', theme = null, themeDirs = [], 
   const css = themeCss(theme, ['tokens.css', `${klass}.css`, ...(variant ? [`${klass}-${variant}.css`] : [])], themeDirs, insecure)
   return `<!doctype html>
 ${htmlOpen(meta, 12)}
-<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina forme — ' + esc(klass) + (theme ? ' · ' + esc(theme) : ''))}</title>
+<head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina forme — ' + esc(klass) + (theme ? ' · ' + esc(themeLabel(theme)) : ''))}</title>
 <style>
 ${css}</style></head>
 <body>

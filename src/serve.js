@@ -10,6 +10,8 @@ import { assign } from './assign/assign.js'
 import { modelToCmk } from './emit-cmk.js'
 import { formes, run } from './run.js'
 import { loadEditions } from './cli/editions.js'
+import { BUILTIN, discoverThemes } from './cli/themes.js'
+import { sentTheme } from './theme.js'
 
 const INTERNAL = /^(chromium|gate):/
 
@@ -26,6 +28,7 @@ function settings () {
     maxSource: num('ALDINA_SERVE_MAX_SOURCE', 20000),
     concurrency: num('ALDINA_SERVE_CONCURRENCY', 2),
     themes: (process.env.ALDINA_SERVE_THEMES || 'leipzig,ulm,siena,parma').split(',').filter(Boolean),
+    themeDirs: (process.env.ALDINA_THEME_DIR || '').split(delimiter).filter(Boolean),
     editions: loadEditions((process.env.ALDINA_EDITION_DIR || '').split(delimiter).filter(Boolean))
   }
 }
@@ -107,23 +110,43 @@ function parseHandler (body, cfg) {
 
 const formeOf = ({ klass, forme }) => ({ klass, paged: /<html[^>]*\bdata-paged\b/.test(forme), html: forme })
 
-function formeHandler (body, cfg) {
-  const cmk = requireText(body.cmk, 'cmk', cfg)
-  if (!cfg.themes.includes(body.theme)) throw bad(`theme must be one of: ${cfg.themes.join(', ')}`)
+function themeOf (body, cfg) {
+  const { theme } = body
+  if (theme !== null && typeof theme === 'object' && !Array.isArray(theme)) {
+    try {
+      const sent = sentTheme(theme.files)
+      return { theme: sent, manifest: sent }
+    } catch (e) {
+      throw bad(e.message)
+    }
+  }
+  if (!cfg.themes.includes(theme)) throw bad(`theme must be one of: ${cfg.themes.join(', ')}, or a theme sent as { files }`)
+  return { theme, manifest: discoverThemes([...cfg.themeDirs, BUILTIN]).find(t => t.name === theme.split('@')[0]) }
+}
 
-  const { klass, parts } = formes(cmk, { theme: body.theme, editions: cfg.editions })
-  return { klass, theme: body.theme, formes: parts.map(formeOf) }
+function themed (body, cfg) {
+  const cmk = requireText(body.cmk, 'cmk', cfg)
+  const { theme, manifest } = themeOf(body, cfg)
+  const klass = frontMatter(cmk).class
+  if (manifest && klass && klass !== 'composed' && manifest.classes.length && !manifest.classes.includes(klass)) {
+    throw new Error(`theme '${manifest.name}' does not cover class '${klass}' — it covers ${manifest.classes.join(', ')}`)
+  }
+  return { cmk, theme, name: typeof theme === 'string' ? theme : theme.name }
+}
+
+function formeHandler (body, cfg) {
+  const { cmk, theme, name } = themed(body, cfg)
+  const { klass, parts } = formes(cmk, { theme, themeDirs: cfg.themeDirs, editions: cfg.editions })
+  return { klass, theme: name, formes: parts.map(formeOf) }
 }
 
 async function renderHandler (body, cfg) {
-  const cmk = requireText(body.cmk, 'cmk', cfg)
-  if (!cfg.themes.includes(body.theme)) throw bad(`theme must be one of: ${cfg.themes.join(', ')}`)
-
-  const { res, pdf, trace, klass, forme, segments } = await run(cmk, { theme: body.theme, editions: cfg.editions, from: 'cmk', emitPdf: true })
+  const { cmk, theme, name } = themed(body, cfg)
+  const { res, pdf, trace, klass, forme, segments } = await run(cmk, { theme, themeDirs: cfg.themeDirs, editions: cfg.editions, from: 'cmk', emitPdf: true })
   return {
     admitted: res.passed,
     klass,
-    theme: body.theme,
+    theme: name,
     findings: res.findings,
     trace,
     formes: (segments || [{ klass, forme }]).map(formeOf),

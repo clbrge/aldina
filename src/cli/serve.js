@@ -23,7 +23,8 @@ Endpoints (all deterministic — the service makes no model calls):
   POST /render      { cmk, theme }     -> { admitted, klass, findings, trace, formes, pdf }
 
 Environment:
-  ALDINA_SERVE_THEMES        comma-separated allowlist (default leipzig,ulm,siena,parma)
+  ALDINA_SERVE_THEMES        comma-separated allowlist of theme names (default leipzig,ulm,siena,parma)
+  ALDINA_THEME_DIR           extra theme dirs, as for the CLI
   ALDINA_SERVE_CONCURRENCY   simultaneous renders before 503 (default 2)
   ALDINA_SERVE_MAX_SOURCE    max source characters (default 20000)
   ALDINA_EDITION_DIR         ledger edition dirs (*.json), as for the CLI

@@ -3,12 +3,20 @@
 
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { frontMatter, toHtml } from 'choirmark'
 import { createRenderService } from '../src/serve.js'
 
 process.env.ALDINA_EDITION_DIR = fileURLToPath(new URL('../fixtures/editions', import.meta.url))
+const BASEL = fileURLToPath(new URL('../themes/basel', import.meta.url))
+const shelf = mkdtempSync(join(tmpdir(), 'aldina-themes-'))
+cpSync(BASEL, join(shelf, 'shelf'), { recursive: true })
+writeFileSync(join(shelf, 'shelf', 'theme.yaml'), 'name: shelf\nclasses: [letter]\n')
+process.env.ALDINA_THEME_DIR = shelf
+process.env.ALDINA_SERVE_THEMES = 'leipzig,ulm,siena,parma,basel,shelf'
 const { server, settings } = createRenderService({ logger: {} })
 let base
 
@@ -17,7 +25,13 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`
 })
 
-after(() => new Promise(resolve => server.close(resolve)))
+after(async () => {
+  await new Promise(resolve => server.close(resolve))
+  rmSync(shelf, { recursive: true })
+})
+
+const LETTER = '---\nclass: letter\n---\n\nHello.\n'
+const baselFiles = () => Object.fromEntries(readdirSync(BASEL).map(f => [f, readFileSync(join(BASEL, f), 'utf8')]))
 
 const post = async (path, body) => {
   const response = await fetch(base + path, { method: 'POST', body: JSON.stringify(body) })
@@ -88,4 +102,60 @@ test('POST /forme returns one forme per segment of a composed document', async (
 test('POST /forme holds the theme to the allowlist', async () => {
   const { status } = await post('/forme', { cmk: '---\nclass: letter\n---\n\nHello.\n', theme: 'oxford' })
   assert.equal(status, 400)
+})
+
+test('POST /forme finds a theme in ALDINA_THEME_DIR', async () => {
+  const { status, body } = await post('/forme', { cmk: LETTER, theme: 'shelf' })
+  assert.equal(status, 200)
+  assert.equal(body.theme, 'shelf')
+  assert.match(body.formes[0].html, /Basel theme — LETTER grammar/)
+})
+
+test('POST /forme composes a sent theme as it composes the same theme by name', async () => {
+  const named = await post('/forme', { cmk: LETTER, theme: 'basel' })
+  const sent = await post('/forme', { cmk: LETTER, theme: { files: baselFiles() } })
+  assert.equal(sent.status, 200)
+  assert.deepEqual(sent.body, named.body)
+})
+
+test('POST /forme takes a sent theme whose name is not on the allowlist', async () => {
+  const files = { ...baselFiles(), 'theme.yaml': 'name: mine\nclasses: [letter]\n' }
+  const { status, body } = await post('/forme', { cmk: LETTER, theme: { files } })
+  assert.equal(status, 200)
+  assert.equal(body.theme, 'mine')
+})
+
+test('POST /forme refuses a sent theme that is not only a theme\'s files', async () => {
+  const refused = async (files, why) => {
+    const { status, body } = await post('/forme', { cmk: LETTER, theme: { files } })
+    assert.equal(status, 400, body.error)
+    assert.match(body.error, why)
+  }
+  const { 'theme.yaml': manifest, ...css } = baselFiles()
+  await refused({ ...baselFiles(), '../letter.css': 'p{}' }, /not a theme file/)
+  await refused({ ...baselFiles(), 'extra/letter.css': 'p{}' }, /not a theme file/)
+  await refused({ ...baselFiles(), 'logo.png': 'x' }, /not a theme file/)
+  await refused({ ...baselFiles(), 'tokens.css': 12 }, /must be text/)
+  await refused(css, /needs its theme.yaml/)
+  await refused({ ...css, 'theme.yaml': 'classes: [letter]\n' }, /declares no name/)
+  await refused({ ...css, 'theme.yaml': manifest.replace('assets: {}', 'assets: { logo: logo.svg }') }, /cannot carry assets/)
+  assert.equal((await post('/forme', { cmk: LETTER, theme: { files: [] } })).status, 400)
+  assert.equal((await post('/forme', { cmk: LETTER, theme: {} })).status, 400)
+})
+
+test('POST /forme refuses a sent theme the way it refuses a theme directory', async () => {
+  const { 'letter.css': letter, ...rest } = baselFiles()
+  const missing = await post('/forme', { cmk: LETTER, theme: { files: rest } })
+  assert.equal(missing.status, 422)
+  assert.match(missing.body.error, /has no 'letter.css'/)
+
+  const breakout = await post('/forme', { cmk: LETTER, theme: { files: { ...rest, 'letter.css': letter + '</style><p>x</p>' } } })
+  assert.equal(breakout.status, 422)
+  assert.match(breakout.body.error, /<\/style>/)
+
+  for (const theme of ['shelf', { files: { ...baselFiles(), 'theme.yaml': 'name: mine\nclasses: [letter]\n' } }]) {
+    const uncovered = await post('/forme', { cmk: '---\nclass: deck\n---\n\n:::slide\n# One\n:::\n', theme })
+    assert.equal(uncovered.status, 422)
+    assert.match(uncovered.body.error, /does not cover class 'deck'/)
+  }
 })

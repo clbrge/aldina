@@ -3,6 +3,29 @@
 All notable changes to Aldina are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](https://semver.org/).
 
+## [0.4.0] — The render service takes a theme in the request
+
+### Added
+- `POST /render` and `POST /forme` take `theme` as the theme itself, `{ "files": { "theme.yaml": "…",
+  "tokens.css": "…", "letter.css": "…" } }`: the files a theme directory holds, as text, keyed by
+  file name. A caller that keeps its theme with its own content sends it, with no image to rebuild.
+  A sent theme is read by the same rules as a directory and gives the same forme and the same PDF.
+  Its name need not be in `ALDINA_SERVE_THEMES`, and the answer's `theme` is the `name` in its
+  `theme.yaml`. Only `theme.yaml` and `*.css` are taken, with no path in a name; another file, a
+  missing `theme.yaml` or name, and a manifest that lists `assets` are refused with 400. `</style>`
+  in its CSS is refused as for any theme, and the service has no override.
+
+### Fixed
+- `aldina serve` finds the themes in `ALDINA_THEME_DIR`. It passed no theme directory to the
+  renderer, so a name on the allowlist that was not a built-in theme was answered "theme not found".
+
+### Changed
+- The service refuses a document whose class a theme's `theme.yaml` does not list in `classes`, as
+  `aldina <source>` does: 422, naming the classes the theme covers. A theme that lists none is tried
+  as before.
+- `theme.yaml` is read as YAML. A manifest that is not valid YAML, or whose `classes` is not a list,
+  is now an error naming the file; it was read line by line and a malformed one passed.
+
 ## [0.3.0] — A deterministic render service, and a resolve that keeps what the author wrote
 
 ### Changed
