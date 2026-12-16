@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { toHtml } from 'choirmark'
 import { formatMoney } from '../src/ledger/calc.js'
 import { deriveLedger } from '../src/ledger/derive.js'
 
@@ -56,4 +57,10 @@ test('deriveLedger — fills the running balance from opening + amounts', () => 
 test('deriveLedger — no line-items table is a no-op', () => {
   const { derived } = deriveLedger('<div data-role="issuer-block">X</div>')
   assert.deepEqual(derived, [])
+})
+
+test('deriveLedger — a footnote mark is not read as part of a figure, and the computed totals come before the notes', () => {
+  const { pivot, derived } = deriveLedger(toHtml('---\nclass: ledger\n---\n\n:::line-items{cols="qty unit-price amount"}\n| Q | U | A |\n|--:|--:|--:|\n| 2[^1] | $100[^1] | |\n| 1 | $500 | $500[^1] |\n:::\n\n::tax[$70[^1]]\n\n[^1]: Net.'))
+  assert.deepEqual(derived, ['1 line amount', 'subtotal', 'total'])
+  assert.match(pivot, /data-role="subtotal"[^>]*>\$700\.00<.*data-role="total"[^>]*>\$770\.00<.*<section data-footnotes/s)
 })

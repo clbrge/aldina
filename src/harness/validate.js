@@ -145,16 +145,21 @@ function measure (paged) {
 function extractLedger () {
   const tables = document.querySelectorAll('[data-role="line-items"]')
   if (!tables.length) return null
+  const figure = el => {
+    const copy = el.cloneNode(true)
+    copy.querySelectorAll('sup:has(> [data-footnote-ref])').forEach(mark => mark.remove())
+    return copy.textContent
+  }
   let cols = null
   const rows = []
   tables.forEach(t => {
     cols = cols || t.getAttribute('data-cols')
     t.querySelectorAll('tbody tr').forEach(tr => {
-      const cells = [...tr.querySelectorAll('td')].map(td => td.textContent)
+      const cells = [...tr.querySelectorAll('td')].map(figure)
       if (cells.length) rows.push(cells)
     })
   })
-  const slot = r => { const e = document.querySelector('[data-role="' + r + '"]'); return e ? e.textContent : null }
+  const slot = r => { const e = document.querySelector('[data-role="' + r + '"]'); return e ? figure(e) : null }
   return { cols, rows, subtotal: slot('subtotal'), discount: slot('discount'), tax: slot('tax'), total: slot('total') }
 }
 
@@ -242,8 +247,8 @@ export async function validate (formeHtml, { locale = 'en-US', edition = null, r
 export function reportText (res, name) {
   const by = {}
   for (const f of res.findings) (by[f.check] ??= { pass: 0, fail: 0 })[f.status]++
-  let s = `\n  ${name}\n  ${res.passed ? 'PASS  (admitted)' : 'FAIL  (rejected)'}\n`
-  for (const c of Object.keys(by).sort()) s += `    ${c.padEnd(11)} ${by[c].pass} pass${by[c].fail ? `  ·  ${by[c].fail} FAIL` : ''}\n`
+  let s = `\n  ${name}\n  ${res.passed ? 'ADMITTED' : 'REJECTED'}\n`
+  for (const c of Object.keys(by).sort()) s += `    ${c.padEnd(11)} ${by[c].pass} pass${by[c].fail ? `  ·  ${by[c].fail} fail` : ''}\n`
   for (const f of res.findings) if (f.status === 'fail') s += `    ✗ ${f.check}: ${f.detail}\n`
   return s
 }

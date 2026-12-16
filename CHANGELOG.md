@@ -3,6 +3,24 @@
 All notable changes to Aldina are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](https://semver.org/).
 
+## [0.5.0] — Footnotes, and ChoirMark 0.5
+
+### Added
+- Footnotes are set by the engine, the same way under every theme: smaller notes after the text, under a
+  short rule, numbered, with no "Footnotes" heading and no back link. In a deck, they are the last slide.
+  A theme can restyle them (THEME-AUTHORING.md, §2).
+
+### Fixed
+- A footnote in a composed document no longer stops the render. Each segment carries its own notes,
+  numbered from 1.
+- In a ledger, a footnote mark after a figure is not read as part of the figure: `$500[^1]` was read as
+  5001, and the document was rejected.
+- In a ledger with footnotes, the totals the engine computes come before the notes.
+
+### Changed
+- ChoirMark 0.5: a class it does not define, and a `line-items` with no table in it, are errors. `POST
+  /parse` gives its message for an unknown class, with the line and column.
+
 ## [0.4.0] — The render service takes a theme in the request
 
 ### Added

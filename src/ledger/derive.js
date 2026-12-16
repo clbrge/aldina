@@ -7,6 +7,10 @@
 import { parseMoney, parseQuantity, formatMoney, columnsFromSpec, lineRate } from './calc.js'
 import { evaluate, PLAIN_EDITION } from './edition.js'
 
+// A footnote mark is not part of the figure it follows.
+const withoutNotes = html => html.replace(/<sup><a [^>]*\bdata-footnote-ref\b[^>]*>[^<]*<\/a><\/sup>/g, '')
+const cellText = cell => cell && withoutNotes(cell[2])
+
 const slotDiv = (role, value) => `<div data-role="${role}" dir="auto">${value}</div>`
 
 function fillLineAmounts (table, cols, locale, currency) {
@@ -15,8 +19,8 @@ function fillLineAmounts (table, cols, locale, currency) {
     const cells = [...whole.matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)]
     const amt = cells[cols.amount]
     if (!amt || amt[2].trim() !== '') return whole
-    const q = parseQuantity(cells[cols.qty] && cells[cols.qty][2])
-    const r = parseMoney(cells[cols.rate] && cells[cols.rate][2], locale)
+    const q = parseQuantity(cellText(cells[cols.qty]))
+    const r = parseMoney(cellText(cells[cols.rate]), locale)
     if (q == null || r == null) return whole
     filled++
     const cell = `<td${amt[1]}>${formatMoney(Math.round(q * r), { locale, currency })}</td>`
@@ -32,7 +36,7 @@ function fillBalances (table, cols, locale, currency, opening) {
     const cells = [...whole.matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)]
     const amtCell = cells[cols.amount]
     if (!amtCell) return whole
-    const amt = parseMoney(amtCell[2], locale)
+    const amt = parseMoney(cellText(amtCell), locale)
     if (amt == null) return whole
     running += amt
     const balCell = cells[cols.balance]
@@ -63,7 +67,7 @@ export function deriveLedger (pivot, { locale = 'en-US', currency = 'USD', editi
 
   const rows = []
   for (const r of table.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
-    const tds = [...r[1].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)].map(m => m[2])
+    const tds = [...r[1].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)].map(cellText)
     if (tds.length) rows.push(tds)
   }
   const lineCents = []; const lineRates = []
@@ -76,7 +80,7 @@ export function deriveLedger (pivot, { locale = 'en-US', currency = 'USD', editi
     }
   }
   const present = role => new RegExp('data-role="' + role + '"').test(out)
-  const value = role => { const m = out.match(new RegExp('data-role="' + role + '"[^>]*>([\\s\\S]*?)</')); return m ? m[1] : null }
+  const value = role => { const m = withoutNotes(out).match(new RegExp('data-role="' + role + '"[^>]*>([\\s\\S]*?)</')); return m ? m[1] : null }
   const sum = lineCents.reduce((a, b) => a + b, 0)
   const disc = parseMoney(value('discount'), locale) || 0
   const authoredTax = parseMoney(value('tax'), locale)
@@ -96,5 +100,7 @@ export function deriveLedger (pivot, { locale = 'en-US', currency = 'USD', editi
       }
     }
   }
-  return { pivot: inject ? out + '\n' + inject : out, derived }
+  if (!inject) return { pivot: out, derived }
+  const notes = out.indexOf('<section data-footnotes')
+  return { pivot: notes < 0 ? out + '\n' + inject : out.slice(0, notes) + inject + '\n' + out.slice(notes), derived }
 }

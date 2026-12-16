@@ -104,7 +104,6 @@ function parseHandler (body, cfg) {
   }
   const klass = frontMatter(cmk).class
   if (!klass) return { ok: false, error: 'the document declares no class in its front matter' }
-  if (klass !== 'composed' && !Object.hasOwn(vocabularies, klass)) return { ok: false, error: `unknown class '${klass}' — one of: ${Object.keys(vocabularies).join(', ')}, composed` }
   return { ok: true, klass }
 }
 

@@ -65,7 +65,7 @@ test('POST /assign refuses a class that is not a ChoirMark class', async () => {
 test('POST /parse says why a document is not valid, and names an unknown class', async () => {
   assert.deepEqual((await post('/parse', { cmk: '---\nclass: letter\n---\n\nHello.\n' })).body, { ok: true, klass: 'letter' })
   assert.match((await post('/parse', { cmk: '---\nclass: letter\n---\n\n:::nope\nx\n:::\n' })).body.error, /unknown role/)
-  assert.match((await post('/parse', { cmk: '---\nclass: memo\n---\n\nHello.\n' })).body.error, /unknown class 'memo'/)
+  assert.match((await post('/parse', { cmk: '---\nclass: memo\n---\n\nHello.\n' })).body.error, /unknown class "memo"/)
 })
 
 test('POST /render refuses a theme outside the allowlist before rendering', async () => {

@@ -70,7 +70,7 @@
     }
   },
   "dependencies": {
-    "choirmark": "^0.3.0",
+    "choirmark": "^0.5.0",
     "env-paths": "^4.0.0",
     "mohdel": "^4.13.0",
     "pagedjs": "^0.4.3",

@@ -129,7 +129,7 @@ export async function run (src, { theme = null, themeDirs = [], from = 'cmk', re
   t('compose', `forme · ${meta.format || klass}${theme ? ` · theme=${themeLabel(theme)}` : ''}`)
 
   const res = await validate(forme, { locale: meta.locale, edition, rate, opening, emitPdf })
-  t('gate', res.passed ? 'PASS' : `FAIL (${res.findings.filter(f => f.status === 'fail').length})`)
+  t('gate', res.passed ? 'admitted' : `rejected (${res.findings.filter(f => f.status === 'fail').length})`)
 
   const pdf = emitPdf && res.pdf ? await normalizedPdf(res.pdf, { title: meta.title, lang: meta.lang }) : null
   if (pdf) t('project', 'pdf · printToPDF (gate browser)')
@@ -174,7 +174,7 @@ async function runComposed (parts, meta, emitPdf, trace, t) {
     let doc = null
     if (emitPdf && res.pdf) { doc = await PDFDocument.load(res.pdf, { updateMetadata: false }); pageOffset += doc.getPageCount() }
     segments.push({ klass, edition, forme, res, doc })
-    t('segment', `${klass}${edition ? ` (${edition})` : ''} · ${res.passed ? 'PASS' : 'FAIL'}`)
+    t('segment', `${klass}${edition ? ` (${edition})` : ''} · ${res.passed ? 'admitted' : 'rejected'}`)
   }
   const findings = segments.flatMap((s, i) => s.res.findings.map(f => ({ ...f, segment: i, detail: `seg ${i + 1} ${s.klass}: ${f.detail}` })))
   const res = { passed: segments.every(s => s.res.passed), findings }

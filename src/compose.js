@@ -46,6 +46,10 @@ const themeCss = (theme, files, themeDirs, insecure = false) => {
   return css
 }
 
+// Footnotes have no role a theme must style, so the engine sets them. Its block comes before the
+// theme's, so a theme's own rule of the same weight wins.
+const NOTES_CSS = readFileSync(new URL('./notes.css', import.meta.url), 'utf8')
+
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 const geo = meta => (meta.format ? ` data-format="${esc(meta.format)}"` : '') + (meta.window ? ` data-window="${esc(meta.window)}"` : '')
@@ -59,6 +63,8 @@ function composeDeck (pivot, theme, themeDirs, meta, insecure) {
   return `<!doctype html>
 ${htmlOpen(meta, 16)}
 <head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina deck — ' + esc(themeLabel(theme)))}</title>
+<style>
+${NOTES_CSS}</style>
 <style>
 ${css}</style></head>
 <body>
@@ -77,6 +83,8 @@ function composeFolio (pivot, theme, themeDirs, meta, insecure) {
   return `<!doctype html>
 ${htmlOpen(meta, 12, report)}
 <head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina folio — ' + esc(themeLabel(theme)))}</title>
+<style>
+${NOTES_CSS}</style>
 <style>
 ${css}</style></head>
 <body>
@@ -97,6 +105,8 @@ function composeLedger (pivot, theme, themeDirs, meta, insecure) {
 ${htmlOpen(meta, 12, paged)}
 <head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina ledger — ' + esc(themeLabel(theme)))}</title>
 <style>
+${NOTES_CSS}</style>
+<style>
 ${css}</style></head>
 <body>
   <article class="${paged ? 'statement' : 'page'}"${articleAttrs('ledger', meta)}>
@@ -113,6 +123,8 @@ function composeLetterPaged (pivot, theme, themeDirs, meta, insecure) {
   return `<!doctype html>
 ${htmlOpen(meta, 12, true)}
 <head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina letter — ' + esc(themeLabel(theme)))}</title>
+<style>
+${NOTES_CSS}</style>
 <style>
 ${css}</style></head>
 <body>
@@ -136,6 +148,8 @@ export function compose (pivot, klass = 'letter', theme = null, themeDirs = [], 
   return `<!doctype html>
 ${htmlOpen(meta, 12)}
 <head><meta charset="utf-8"><title>${docTitle(meta, 'Aldina forme — ' + esc(klass) + (theme ? ' · ' + esc(themeLabel(theme)) : ''))}</title>
+<style>
+${NOTES_CSS}</style>
 <style>
 ${css}</style></head>
 <body>

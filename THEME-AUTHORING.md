@@ -95,6 +95,17 @@ Native Markdown (headings, lists, tables, blockquotes, code, images) arrives as 
 role — style it by element (and by container, e.g. `.report > h2`). A role is only ever for meaning the
 element lacks.
 
+### Footnotes
+
+The engine sets footnotes (`src/notes.css`), so a theme needs no rule for them. They take `--type-fine`
+from the theme's tokens, and the ink and the face of the text around them. To restyle them, use the same
+selectors: the theme's CSS comes after the engine's and wins at equal weight.
+
+- `sup > a[data-footnote-ref]` — the mark in the text.
+- `article [data-footnotes]` — the list, a `<section>` after the content; its `::before` is the short rule.
+  On a page that is a grid, it takes the first row after the ones `grid-template-areas` or
+  `grid-template-rows` declares. A grid that declares no rows must place it itself.
+
 ### Containers (from Aldina's `compose`)
 
 | container | where |
@@ -244,6 +255,9 @@ and rule treatment) is what makes the composed document read as one piece.
 - Don't declare `@page` in a shared base that a variant overlay also declares (folio).
 - Don't push text under the min-font floor or contrast under AA to fit content — fix the layout instead.
 - Don't hide or reorder a ledger total, or make a page's last element unbreakable.
+- Don't write `counter-increment: none` in a multipage grammar. Under pagedjs a single one makes
+  every counter (section, figure, table) restart at each page break. Leave the element counted and
+  don't display its number instead.
 - Don't invent markup the pivot doesn't emit; a new role or container is an engine/format change, not a
   theme one.
 

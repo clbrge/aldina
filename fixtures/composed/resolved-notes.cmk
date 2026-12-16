@@ -1,0 +1,48 @@
+---
+class: composed
+title: Harbor survey
+lang: en
+locale: en-US
+---
+
+::::segment{.letter}
+::date[June 28, 2026]
+
+::salutation[Dear Ms. Holt,]
+
+The report that follows sets out the scope.[^1]
+
+::closing[Kind regards,]
+
+[^1]: The invoice closes the document.
+::::
+
+::::segment{.folio}
+# Scope of work
+
+Interviews run in July.[^1] The review comes after them,[^plan] and the interviews settle its dates.[^1]
+
+# Method
+
+Each interview lasts an hour. The questions are sent a week before.
+
+[^1]: Dates to be confirmed with the harbor office. The port closes for maintenance in the last week of
+    the month, so the sessions planned there move to the first week of August.
+[^plan]: See *Review plan*, section 2.
+
+    A second edition is in preparation.
+::::
+
+::::segment{.ledger}
+::document-meta[Invoice HS-104]
+
+:::line-items{cols="description amount"}
+| Description | Amount |
+|---|--:|
+| Interviews[^1] | $4,000.00 |
+| Travel | $350[^2] |
+:::
+
+[^1]: Twelve sessions of one hour.
+[^2]: At cost.
+::::
