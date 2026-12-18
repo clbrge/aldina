@@ -10,6 +10,8 @@ checks.
 [aldina.io](https://aldina.io) · [Playground](https://aldina.io/playground) ·
 [ChoirMark](https://choirmark.org) · [Changelog](CHANGELOG.md)
 
+![One ChoirMark source, and the first page three themes make of it](https://raw.githubusercontent.com/clbrge/aldina/main/docs/readme.png)
+
 The Markdown is [ChoirMark](https://choirmark.org): CommonMark, plus a `class` that says what the
 document is (a letter, a report, a deck, an invoice, a one-pager) and a few marks for what its parts
 are. Nothing in the source says how the page looks. That is the theme's work, and any theme sets the
