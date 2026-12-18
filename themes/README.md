@@ -40,4 +40,5 @@ covers letter + deck + folio with shared tokens.
 aldina <src.cmk> --theme oxford [--pdf out.pdf]   # or: node src/cli/index.js <src.cmk> …
 ```
 
-A theme is required. Without `--theme` the CLI uses the configured default for the class, else `oxford`.
+A theme is required. Without `--theme` the CLI uses the configured default for the class, else `basel`, which covers every
+class.

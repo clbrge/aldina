@@ -3,6 +3,19 @@
 All notable changes to Aldina are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- The default theme is `basel`, which covers all five classes. It was `oxford`, which covers letters and
+  decks only, so a folio, a brief or a ledger without `--theme` stopped with an error. A letter or a deck
+  made without `--theme` now looks different; `--theme oxford`, or `"default": "oxford"` in `config.json`,
+  keeps the old look.
+
+### Fixed
+- The CLI prints each failed check, with its detail, under `REJECTED`. The reasons were only in `--json`.
+- A rejected document of one class gives no PDF from `run()`, and no `project` line in the trace. The CLI
+  and the service already kept that PDF back.
+
 ## [0.5.0] — Footnotes, and ChoirMark 0.5
 
 ### Added

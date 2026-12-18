@@ -24,7 +24,7 @@ export function resolveTheme (cliTheme, klass, config) {
   if (cliTheme) return cliTheme
   if (klass && config.themes && config.themes[klass]) return config.themes[klass]
   if (config.default) return config.default
-  return 'oxford'
+  return 'basel'
 }
 
 export function resolveThemeDirs (cliDirs, config) {

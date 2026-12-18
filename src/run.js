@@ -128,10 +128,10 @@ export async function run (src, { theme = null, themeDirs = [], from = 'cmk', re
   if (derived.length) t('derive', `computed ${derived.join(' + ')}`)
   t('compose', `forme · ${meta.format || klass}${theme ? ` · theme=${themeLabel(theme)}` : ''}`)
 
-  const res = await validate(forme, { locale: meta.locale, edition, rate, opening, emitPdf })
+  const { pdf: printed, ...res } = await validate(forme, { locale: meta.locale, edition, rate, opening, emitPdf })
   t('gate', res.passed ? 'admitted' : `rejected (${res.findings.filter(f => f.status === 'fail').length})`)
 
-  const pdf = emitPdf && res.pdf ? await normalizedPdf(res.pdf, { title: meta.title, lang: meta.lang }) : null
+  const pdf = emitPdf && res.passed ? await normalizedPdf(printed, { title: meta.title, lang: meta.lang }) : null
   if (pdf) t('project', 'pdf · printToPDF (gate browser)')
 
   return { forme, res, pdf, trace, meta, klass }
@@ -170,9 +170,9 @@ async function runComposed (parts, meta, emitPdf, trace, t) {
   let pageOffset = 0
   for (const { klass, editionId: edition, edition: ed, rate, opening, forme: composedForme } of parts) {
     const forme = emitPdf && pageOffset ? withPageStart(composedForme, pageOffset + 1) : composedForme
-    const res = await validate(forme, { locale: meta.locale, edition: ed, rate, opening, emitPdf })
+    const { pdf: printed, ...res } = await validate(forme, { locale: meta.locale, edition: ed, rate, opening, emitPdf })
     let doc = null
-    if (emitPdf && res.pdf) { doc = await PDFDocument.load(res.pdf, { updateMetadata: false }); pageOffset += doc.getPageCount() }
+    if (emitPdf) { doc = await PDFDocument.load(printed, { updateMetadata: false }); pageOffset += doc.getPageCount() }
     segments.push({ klass, edition, forme, res, doc })
     t('segment', `${klass}${edition ? ` (${edition})` : ''} · ${res.passed ? 'admitted' : 'rejected'}`)
   }
@@ -180,7 +180,7 @@ async function runComposed (parts, meta, emitPdf, trace, t) {
   const res = { passed: segments.every(s => s.res.passed), findings }
   const pdf = emitPdf && res.passed ? await mergeSegments(segments, { title: meta.title, lang: meta.lang }) : null
   if (pdf) t('project', `pdf · ${segments.length} segments merged`)
-  return { segments, res, pdf, trace, meta, klass: 'composed' }
+  return { segments: segments.map(({ doc, ...s }) => s), res, pdf, trace, meta, klass: 'composed' }
 }
 
 // Chromium stamps the PDF with the wall-clock CreationDate/ModDate and a per-run Producer/file ID, so

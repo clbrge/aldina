@@ -28,7 +28,7 @@ Usage:
   cat doc.cmk | aldina > doc.pdf          read from stdin, write to stdout
 
 Options:
-  --theme <name[@edition]>   theme (else config default per class, else oxford)
+  --theme <name[@edition]>   theme (else config default per class, else basel)
   --theme-dir <dir>          extra theme dir; repeatable; also ALDINA_THEME_DIR / config themeDirs
   --edition-dir <dir>        ledger edition dir (*.json); repeatable; also ALDINA_EDITION_DIR
   --pdf [path]               PDF output; '-' = stdout
@@ -41,7 +41,7 @@ Options:
 
 Output:
   stdout: the artifact, only when its destination is '-'
-  stderr: the stage trace and the ADMITTED/REJECTED verdict
+  stderr: the stage trace and the ADMITTED/REJECTED verdict, with each failed check
   exit:   0 admitted · 1 rejected by the gate · 2 usage / IO / parse / render error`
 
 export async function runMake (args) {
@@ -129,5 +129,6 @@ export async function runMake (args) {
   if (json) process.stdout.write(JSON.stringify({ passed: res.passed, dest: res.passed ? dest : null, findings: res.findings, trace }, null, 2) + '\n')
 
   err(`  → ${res.passed ? 'ADMITTED' : 'REJECTED'}`)
+  for (const f of res.findings) if (f.status === 'fail') err(`    ✗ ${f.check}: ${f.detail}`)
   return res.passed ? 0 : 1
 }
