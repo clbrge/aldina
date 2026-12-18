@@ -1,97 +1,194 @@
 # Aldina
 
-An open-source engine for producing documents — letters, reports, decks, invoices and one-pagers —
-that come out on-brand and print-grade. You bring content and a **theme**; Aldina lays out the page. Built on
-[ChoirMark](https://choirmark.org), an open document format.
+Aldina turns Markdown and a theme into a print-ready PDF, and rejects any page that doesn't pass its
+checks.
 
-## How it works
+[![npm](https://img.shields.io/npm/v/aldina)](https://www.npmjs.com/package/aldina)
+[![CI](https://github.com/clbrge/aldina/actions/workflows/lint.yml/badge.svg)](https://github.com/clbrge/aldina/actions/workflows/lint.yml)
+[![license](https://img.shields.io/npm/l/aldina)](LICENSING.md)
 
-Aldina takes a **resolved** ChoirMark document (roles assigned) and runs a fixed pipeline:
+[aldina.io](https://aldina.io) · [Playground](https://aldina.io/playground) ·
+[ChoirMark](https://choirmark.org) · [Changelog](CHANGELOG.md)
 
-```
-ChoirMark → compose (into a theme grammar) → gate (admit / reject) → project (PDF)
-```
+The Markdown is [ChoirMark](https://choirmark.org): CommonMark, plus a `class` that says what the
+document is (a letter, a report, a deck, an invoice, a one-pager) and a few marks for what its parts
+are. Nothing in the source says how the page looks. That is the theme's work, and any theme sets the
+same source.
 
-Layout is deterministic. A model is used at one step only, before the pipeline: resolving loose
-markdown into a resolved document (class inference, deck slide-breaking, role assignment). The
-**gate** is the heart of it: it admits only pages that pass hard checks — fit, contrast, minimum font
-size, reconciled totals, resolved references — so a page that doesn't measure up is rejected rather
-than shipped.
+## Try it
 
-See `ARCHITECTURE.md` for how the engine is built and the
-[ChoirMark spec](https://choirmark.org) for the source format.
-
-## Usage
+Aldina needs Node 22 or later and a Chromium on the `PATH` (or `CHROMIUM=/path/to/chromium`). It
+downloads no browser of its own.
 
 ```bash
 npm install -g aldina
 ```
 
-```bash
-aldina report.cmk                       # PDF beside the source
-aldina report.cmk --theme leipzig       # choose a theme
-aldina report.cmk --html forme.html     # emit the forme instead
-aldina resolve notes.md -o report.cmk   # loose markdown to a resolved .cmk (LLM)
-aldina themes                           # list what is installed
+Save this as `report.cmk`:
+
+```markdown
+---
+class: folio
+title: Field notes
+authors: Ada Marsh
+---
+
+:::abstract
+Three sites were surveyed in May. Lichen cover rose at two of them.
+:::
+
+# Results
+
+Cover is the share of each quadrat under lichen.[^1]
+
+| Site | 2025 | 2026 |
+|---|---|---|
+| North ridge | 41% | 48% |
+| Quarry | 12% | 19% |
+| Shore | 33% | 31% |
+
+[^1]: Read from photographs, one square meter each.
 ```
 
-The document's class comes from its front matter, not a flag. Run `aldina <source.cmk> -h` for the
-full set of make options.
+```console
+$ aldina report.cmk
+    parse          resolved .cmk · folio
+    compose        forme · folio · theme=basel
+    gate           admitted
+    project        pdf · printToPDF (gate browser)
+    pdf            report.pdf
+  → ADMITTED
+```
 
-Requires a headless **Chromium** on the `PATH` (or set `CHROMIUM`) for the gate and PDF projection.
+The same file under another theme:
 
-## As a service
+```bash
+aldina report.cmk --theme leipzig
+aldina themes                        # what is installed, and the classes each one covers
+```
 
-`aldina serve` exposes the same pipeline over HTTP, so a renderer can sit behind your own API:
+To try it without installing anything, open the [playground](https://aldina.io/playground).
+
+## When a page is wrong
+
+Most tools that make a PDF make one whatever happens: a table runs off the page, and someone finds out
+after it is sent. Aldina lays the page out in a browser, measures it, and writes no file unless every
+check passes.
+
+Give the table six columns with long headings, for example, and run it again:
+
+```console
+$ aldina report.cmk
+    parse          resolved .cmk · folio
+    compose        forme · folio · theme=basel
+    gate           rejected (3)
+  → REJECTED
+    ✗ fit: page overflows the page by 419px (content would clip/drop)
+    ✗ fit: clipped article — 419px of content hidden
+    ✗ fit: 8 element(s) rendered entirely off the page: code, code, td, td, td
+```
+
+The exit code is 1 and there is no `report.pdf`.
+
+| Check | Fails when |
+|---|---|
+| `fit` | content overflows its page or its zone, is clipped, or lands off the page |
+| `complete` | content is dropped because an element is too tall to paginate |
+| `min-font` | text is set below the theme's minimum size |
+| `contrast` | text falls below the contrast floor (4.5:1, or 3:1 for large text) |
+| `glyphs` | a character is in no font of the theme or the system |
+| `reference` | a cross-reference points at nothing |
+| `resource` | the document or its theme loads something from outside itself |
+| `reconcile` | the lines of an invoice or a statement do not add up to its totals |
+| `window-fit` | a letter's address falls outside the envelope window |
+
+## Use it from
+
+### The command line
+
+```bash
+aldina report.cmk out/report.pdf     # choose the destination
+aldina report.cmk --html             # the laid-out HTML instead of a PDF
+aldina report.cmk --json             # the verdict and every finding, on stdout
+cat report.cmk | aldina > report.pdf
+```
+
+Exit codes: 0 admitted, 1 rejected, 2 for an error (usage, a file, a source that does not parse). A
+build step or a CI job needs nothing more than that to refuse a broken document. `aldina report.cmk -h`
+lists every option.
+
+### Node
+
+```js
+import { readFile, writeFile } from 'node:fs/promises'
+import { run } from 'aldina'
+
+const { res, pdf } = await run(await readFile('report.cmk', 'utf8'), { theme: 'basel' })
+
+if (res.passed) await writeFile('report.pdf', pdf)
+else console.error(res.findings.filter(f => f.status === 'fail'))
+```
+
+`pdf` is `null` when the document is rejected.
+
+### HTTP
 
 ```bash
 aldina serve --port 4010
-aldina serve --socket /run/aldina/render.sock
 ```
 
-The service is deterministic and makes no model calls:
+```bash
+curl localhost:4010/render -H 'content-type: application/json' \
+  -d '{ "cmk": "---\nclass: letter\n---\n\nDear reader,\n\nHello.\n", "theme": "ulm" }'
+```
 
-- `POST /assign` with `{ source, class? }` returns a `.cmk` with the roles Aldina can assign on its
-  own, each block's role and confidence, the indexes still to be decided (`residual`) and the class
-  vocabulary — what a caller needs to finish the resolve with its own model.
-- `POST /parse` with `{ cmk }` says whether a document is valid, and why not.
-- `POST /forme` with `{ cmk, theme }` returns the composed HTML as `formes: [{ klass, paged, html }]`,
-  one per segment, without gating it — a fast draft view. A `paged` forme is laid out for print and
-  shows no page breaks on screen.
-- `POST /render` with `{ cmk, theme }` returns the gate verdict, the findings, the same `formes` the
-  gate judged, and the PDF when the page is admitted. A refused page returns the reasons and no PDF,
-  because output that has not passed the gate is not output.
-- `GET /health` reports the theme allowlist, the ledger editions loaded and current load.
+The answer holds `admitted`, the `findings`, and the PDF in base64 when the document is admitted. The
+theme can also be sent with the request, as its files. [SERVICE.md](SERVICE.md) describes every route
+and setting, and the `Dockerfile` builds an image with Node, Chromium and the themes.
 
-`theme` in `/forme` and `/render` is given in one of two forms:
+## From loose Markdown
 
-- **a name**, `"theme": "ulm"`: one of the names in `ALDINA_SERVE_THEMES`, found in the directories
-  of `ALDINA_THEME_DIR`, then among the built-in themes.
-- **the theme itself**, `"theme": { "files": { "theme.yaml": "…", "tokens.css": "…", "letter.css": "…" } }`:
-  the files a theme directory holds, as text, keyed by file name. It is read by the same rules as a
-  directory, so a theme renders the same either way. Its name need not be on the allowlist, and the
-  answer's `theme` is the `name` in its `theme.yaml`. Only `theme.yaml` and `*.css` are taken, with
-  no path in a name, and a manifest that lists `assets` is refused: put images in the CSS as `data:`
-  URIs. Its size counts toward the request's limit, twice `ALDINA_SERVE_MAX_SOURCE` in bytes.
+A source with no class and no marks can be turned into a resolved `.cmk` first:
 
-A theme whose `theme.yaml` lists `classes` is refused for a document of another class.
+```bash
+aldina resolve notes.md -o report.cmk
+```
 
-The `Dockerfile` in this repo builds a self-contained image (Node, Chromium, the themes) running
-exactly that.
+This is the only step that calls a language model, and it runs before the pipeline. The model is
+reached through [mohdel](https://www.npmjs.com/package/mohdel) and needs its provider's API key;
+`--model` chooses it. With `--no-llm` no call is made: the source has to declare its `class`, and
+Aldina marks only what it can decide on its own. From a resolved `.cmk` on, the layout is
+deterministic: the same source and theme give the same PDF, byte for byte.
 
 ## Themes
 
-Themes live in `themes/`. A theme is tokens + a per-class grammar that targets ChoirMark roles
-(`[data-role]`) — Zen Garden at the role layer. A new role or class is a ChoirMark spec change, never
-a theme feature; that's what keeps the interface stable.
+A theme is a directory of plain CSS: tokens (fonts, colors, measures) and one stylesheet per class it
+covers. The CSS targets what the parts are (`[data-role="abstract"]`), never a document, so a theme
+written once sets every document of that class. The gate checks a theme the same way it checks a
+document.
 
-Four of them are showcase themes, each covering all five classes with its own typographic register:
-`leipzig` (authority), `ulm` (systematic), `siena` (humanist) and `parma` (editorial). `basel` is the
-plain reference implementation. See `THEME-AUTHORING.md` to write your own; the gate is the contract.
+Seven themes come with the engine as examples. `basel` covers every class and is the default.
+[THEME-AUTHORING.md](THEME-AUTHORING.md) explains how to write one, and `--theme-dir` points the CLI at
+it.
+
+## How it works
+
+```
+.cmk → parse → compose (with a theme) → gate (admit or reject) → project (PDF)
+```
+
+`parse` is ChoirMark and reads what each part is. `compose` sets it as HTML with the theme's CSS. The
+gate lays that out in Chromium, paginates it, and measures it. `project` prints the PDF from the same
+page the gate measured. [ARCHITECTURE.md](ARCHITECTURE.md) has the details.
+
+## Contributing
+
+Bugs and requests go to the [issues](https://github.com/clbrge/aldina/issues). `npm test` and
+`npm run lint` run without a browser; `npm run conformance` sets every fixture in every theme and needs
+Chromium. Contributions are accepted under [CLA.md](CLA.md).
 
 ## License
 
-Dual-licensed: **AGPL-3.0-or-later** for the engine and base themes, with a **commercial license**
-available for uses the AGPL doesn't fit. See `LICENSING.md`; contributions are governed by `CLA.md`.
-
-[aldina.io](https://aldina.io) · [choirmark.org](https://choirmark.org)
+AGPL-3.0-or-later. Using it, hosting it and changing it are free; whoever runs a changed version as a
+network service publishes the changes. A commercial license covers the cases the AGPL does not fit. See
+[LICENSING.md](LICENSING.md).

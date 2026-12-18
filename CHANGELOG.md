@@ -6,6 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](
 ## [Unreleased]
 
 ### Changed
+- The README is rewritten around a first run. The reference for `aldina serve` moves to `SERVICE.md`,
+  which is in the package.
 - The default theme is `basel`, which covers all five classes. It was `oxford`, which covers letters and
   decks only, so a folio, a brief or a ledger without `--theme` stopped with an error. A letter or a deck
   made without `--theme` now looks different; `--theme oxford`, or `"default": "oxford"` in `config.json`,

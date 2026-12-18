@@ -1,7 +1,7 @@
 {
   "name": "aldina",
   "version": "0.5.0",
-  "description": "An open-source engine that turns content and a theme into on-brand, print-grade documents. Built on ChoirMark.",
+  "description": "Markdown and a theme in, print-ready PDF out. Pages that fail the checks are rejected.",
   "type": "module",
   "bin": {
     "aldina": "./src/cli/index.js"
@@ -11,6 +11,7 @@
     "src",
     "themes",
     "ARCHITECTURE.md",
+    "SERVICE.md",
     "THEME-AUTHORING.md",
     "LICENSING.md",
     "LICENSE"
