@@ -3,7 +3,7 @@
 All notable changes to Aldina are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.5.1] — Failed checks in the CLI, and a default theme for every class
 
 ### Changed
 - The README is rewritten around a first run. The reference for `aldina serve` moves to `SERVICE.md`,
